@@ -206,6 +206,7 @@
     get("plate-pdf").href = "downloads/survey.pdf#page=" + plate.page;
     get("plate-pdf").textContent = "PDF · p. " + plate.page + " ↗";
     get("plate-description").textContent = img.alt;
+    get("plate-to-control").hidden = !["figure-1","figure-2","figure-3","figure-11","table-2","table-6"].includes(id);
     get("plate-prev").disabled = i === 0;
     get("plate-next").disabled = i === plates.length - 1;
     for (const a of document.querySelectorAll(".plate-links a")) {
@@ -228,8 +229,9 @@
     history.replaceState(null, "", "#" + id);
     showPlate(id);
   }
-  document.querySelector(".plate-links").addEventListener("click", event => {
-    const target = event.target.closest("a");
+  // A reader may scroll away from a plate while its hash is still active.
+  document.addEventListener("click", event => {
+    const target = event.target.closest(".plate-links a, .dl-bridge a[href^='#table-']");
     if (target && target.hash === location.hash) showPlate(target.hash.slice(1), true);
   });
   plateSelect.addEventListener("change", () => choosePlate(plateSelect.value));

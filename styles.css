@@ -184,6 +184,7 @@ details>summary{cursor:pointer;font-weight:600}
 .plate-art img{display:block;width:auto;max-width:100%;height:auto;margin:auto}
 .plate-viewer figcaption{justify-content:space-between;gap:.45rem 1rem;padding:1rem 1.4rem;border-top:1px solid var(--line);font-size:.92rem}
 #plate-description{font-weight:600}
+.plate-actions{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem}
 #plate-credit{flex-basis:100%;color:var(--muted);font-size:.83rem}
 #plate-credit:empty{display:none}
 #plate-credit a{white-space:normal}

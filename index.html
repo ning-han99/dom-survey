@@ -34,7 +34,7 @@
         <h1 id="hero-title">Beyond prescribed <em>geometry</em></h1>
         <p class="subtitle">A survey bridging shape control and learning-based policies in deformable object manipulation</p>
         <p class="hero-summary">A robot can align two corners it already holds. How does it choose which layer to grasp, when to fold, and whether to try again?</p>
-        <div class="hero-actions"><a class="button primary" href="#figures">Explore figures and tables</a><a class="button secondary" href="controller.html">Try the DLO controller ↗</a></div>
+        <div class="hero-actions"><a class="button primary" href="#figures">Explore figures and tables</a><a class="button secondary" href="#theory">Try the DLO controller</a></div>
       </div>
       <figure class="hero-figure">
         <img src="assets/photos/cable-shaping.webp" width="1000" height="525" fetchpriority="high" alt="Two robot grippers hold a red cable in a U shape on a work surface.">
@@ -72,14 +72,14 @@
           </a>
           <figcaption>
             <span id="plate-description" role="status"></span>
-            <a id="plate-full" target="_blank" rel="noopener">Full size ↗</a>
+            <span class="plate-actions"><a id="plate-to-control" href="#theory" hidden>Try shape control ↓</a><a id="plate-full" target="_blank" rel="noopener">Full size ↗</a></span>
             <span id="plate-credit"></span>
           </figcaption>
         </figure>
       </div>
     </section>
 
-    <section id="theory" class="shell chapter">
+    <section id="theory" class="shell chapter" aria-labelledby="dl-title">
       <div id="controller" class="dlo"></div>
       <details class="original-exercise">
         <summary>Explore partial observation and model mismatch in a single-input example</summary>
