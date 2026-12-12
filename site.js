@@ -77,7 +77,12 @@
     }
     const selected = [architectures[methodA.value], architectures[methodB.value]];
     const table = node("table", "", "comparison"), head = table.createTHead().insertRow(), body = table.createTBody();
-    for (const label of ["Aspect", ...selected.map(a => a.name)]) { const th = node("th", label); th.scope="col"; head.append(th); }
+    for (const method of [null, methodA, methodB]) {
+      const th = node("th", method ? architectures[method.value].name : "Aspect");
+      th.scope = "col";
+      if (method) th.dataset.method = method.value;
+      head.append(th);
+    }
     for (const [label, field] of [["Learned output","output"],["Who acts","decision"],["Contact condition","contact"],["Limitation","limit"],["Examples","refs"]]) {
       const row = body.insertRow(), title = node("th",label); title.scope="row"; row.append(title);
       for (const arch of selected) {
@@ -248,7 +253,7 @@
   for(const title of ["Class",...data.periods.map(p=>periodName(p)+(p==="2026"?"*":"")),"All"]) {
     const th=node("th",title);th.scope="col";head.append(th);
   }
-  const classColor = {C:"#249EAE", H:"#D19B23", L:"#DB5A4E", E:"#97A3AD"};
+  const classColor = {C:"#087D90", H:"#BC7600", L:"#BD4161", E:"#687888"};
   const heatBody=heat.createTBody();
   for(const code of ["C","H","L","E"]) {
     const row=heatBody.insertRow(), th=node("th");th.scope="row";
