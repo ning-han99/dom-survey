@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f8f4">
-  <meta name="description" content="Explore how robots learn to shape cables, cloth and soft materials. An interactive companion to Learning to Shape Deformable Objects.">
-  <title>Shape Survey · Learning to Shape Deformable Objects</title>
+  <meta name="description" content="An interactive survey of how robots move from reducing shape error to choosing grasps, folding garments and checking task completion.">
+  <title>Beyond Prescribed Geometry · Shape Survey</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
   <script defer src="review-data.js"></script>
@@ -19,7 +19,7 @@
       <a class="brand" href="#overview" aria-label="Shape Survey home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Shape Survey</a>
       <button class="menu-toggle" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
       <nav id="navigation" aria-label="Main navigation">
-        <a href="#theory">Theory</a><a href="#methods">Methods</a><a href="#tasks">Tasks</a><a href="#evidence">Evidence</a><a href="#library">Library</a><a href="#outlook">Outlook</a>
+        <a href="#figures">Figures</a><a href="#theory">Theory</a><a href="#methods">Methods</a><a href="#tasks">Tasks</a><a href="#evidence">Evidence</a><a href="#library">Library</a><a href="#outlook">Outlook</a>
       </nav>
       <a class="paper-link" href="downloads/survey.pdf" aria-label="Read the survey PDF"><span class="document-icon" aria-hidden="true"></span><span class="paper-long">Read paper</span><span class="paper-short">PDF</span></a>
     </div>
@@ -28,10 +28,10 @@
     <section id="overview" class="shell hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="kicker"><span class="rule"></span> Robotics survey</p>
-        <h1 id="hero-title">Learning to shape <em>deformable objects</em></h1>
-        <p class="subtitle">Representations, dynamics, and policies</p>
-        <p class="hero-summary">When should a robot correct a shape error, predict the next deformation, or learn where to grasp?</p>
-        <div class="hero-actions"><a class="button primary" href="#theory">Explore the shape lab</a><a class="button secondary" href="#library">Browse papers</a></div>
+        <h1 id="hero-title">Beyond prescribed <em>geometry</em></h1>
+        <p class="subtitle">A survey bridging shape control and learning-based policies in deformable object manipulation</p>
+        <p class="hero-summary">A robot can align two corners it already holds. How does it choose which layer to grasp, when to fold, and whether to try again?</p>
+        <div class="hero-actions"><a class="button primary" href="#figures">Explore figures and tables</a><a class="button secondary" href="#library">Browse papers</a></div>
       </div>
       <figure class="hero-figure">
         <img src="assets/photos/cable-shaping.webp" width="1000" height="525" fetchpriority="high" alt="Two robot grippers hold a red cable in a U shape on a work surface.">
@@ -39,10 +39,42 @@
       </figure>
     </section>
     <div class="scope-strip"><div class="shell scope-grid">
-      <a href="#methods"><strong>3</strong><span>main learning architectures</span></a>
-      <a href="#evidence"><strong id="original-count">94</strong><span>original research studies</span></a>
+      <a href="#library"><strong id="paper-count">133</strong><span>references in the survey</span></a>
+      <a href="#evidence"><strong id="original-count">90</strong><span>original shape-control studies</span></a>
       <a href="#validation"><strong id="catalogue-count">40</strong><span>methods with test settings indexed</span></a>
     </div></div>
+
+    <section class="shell chapter" id="figures" aria-labelledby="figure-title">
+      <div class="section-top">
+        <div><p class="kicker">Illustrated guide</p><h2 id="figure-title">From control to policies</h2></div>
+        <p>Compare how feedback guides motion toward a reference shape and how it helps a robot select, verify or retry a skill.</p>
+      </div>
+      <nav class="plate-links" aria-label="Highlights">
+        <a href="#figure-2">Five research gaps</a>
+        <a href="#table-2">Low vs. high level</a>
+        <a href="#figure-15">Control architectures</a>
+        <a href="#figure-19">Task policies</a>
+        <a href="#figure-21">Feedback and recovery</a>
+      </nav>
+      <div class="plate-viewer">
+        <div class="plate-controls">
+          <button id="plate-prev" aria-label="Previous figure or table" type="button">←</button>
+          <select id="plate-select" aria-label="Select a figure or table"></select>
+          <button id="plate-next" aria-label="Next figure or table" type="button">→</button>
+          <a id="plate-pdf" href="downloads/survey.pdf">View in PDF</a>
+        </div>
+        <figure>
+          <a class="plate-art" id="plate-zoom" target="_blank" rel="noopener" aria-label="Open full-size image in a new tab">
+            <img id="plate-image" alt="">
+          </a>
+          <figcaption>
+            <span id="plate-description" role="status"></span>
+            <a id="plate-full" target="_blank" rel="noopener">Full size ↗</a>
+            <span id="plate-credit"></span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
 
     <section id="theory" class="shell chapter">
       <div class="section-top"><div><p class="kicker">Theory · fixed contact</p><h2>Inside the shape loop</h2></div><p>A controller sees points on a cable and estimates how a gripper motion will move them. Change that estimate and apply the same feedback law.</p></div>
@@ -72,7 +104,7 @@
       <div class="compare-selectors"><label>First architecture<select id="method-a"></select></label><label>Compare with<select id="method-b"></select></label></div>
       <div id="method-compare" aria-live="polite"></div>
       <div id="connections" class="connection-block">
-        <div><p class="kicker">Connections · Fig. 15 and Table II</p><h3>How the approaches help each other</h3><p>Each approach has a limitation that another can address. Choose two to see what each contributes to the other.</p>
+        <div><p class="kicker">Connections · Fig. 15 and Table VII</p><h3>How the approaches help each other</h3><p>Each approach has a limitation that another can address. Choose two to see what each contributes to the other.</p>
           <div class="compare-selectors"><label>Approach<select id="link-a"></select></label><label>Paired with<select id="link-b"></select></label></div></div>
         <div id="link-detail" class="link-grid" aria-live="polite"></div>
       </div>
@@ -83,7 +115,7 @@
     </div></section>
 
     <section id="tasks" class="shell chapter">
-      <div class="section-top"><div><p class="kicker">Task conditions · Table I</p><h2>What changes the choice?</h2></div><p>A new target may only change the desired curve. A new grasp can change which parts of that curve the robot can reach. Choose a condition to compare the three responses.</p></div>
+      <div class="section-top"><div><p class="kicker">Task conditions · Table VI</p><h2>What changes the choice?</h2></div><p>A new target may only change the desired curve. A new grasp can change which parts of that curve the robot can reach. Choose a condition to compare the three responses.</p></div>
       <label class="control-label" for="condition-choice">Task condition</label>
       <select id="condition-choice"></select>
       <div id="condition-detail" class="condition-grid" aria-live="polite"></div>
@@ -97,14 +129,14 @@
     </section>
 
     <section id="evidence" class="chapter evidence"><div class="shell">
-      <div class="section-top"><div><p class="kicker">Research evidence</p><h2>What the studies cover</h2></div><p>Publication years follow the versions cited in the paper. Select a count to inspect the studies behind it. The 2026 search closed on November 5.</p></div>
+      <div class="section-top"><div><p class="kicker">Research evidence</p><h2>What the studies cover</h2></div><p>These counts cover the 90 original studies in the coded shape-control corpus through November 5, 2026. Select a count to see the corresponding papers.</p></div>
       <div class="evidence-grid"><div class="heat-wrap"><div class="figure-title">Original studies by publication period</div><div id="heatmap"></div></div><div class="scope-note"><h3>How to read the classes</h3><dl><dt>C · Explicit</dt><dd>An explicit controller or planner uses geometry, mechanics or an identified model. A fitted Jacobian, including a neural one, counts here when it is the only fitted component.</dd><dt>H · Hybrid</dt><dd>A trained component supplies an explicit controller or planner.</dd><dt>L · Policy</dt><dd>A learned policy selects the principal action.</dd><dt>E · Enabling</dt><dd>A component supplies information for another controller. The study reports no principal shape controller of its own.</dd></dl></div></div>
       <div id="validation" class="evidence-sub"><div><p class="kicker">Simulation and hardware</p><h3>What reached the robot?</h3><p id="validation-scope"></p></div><div id="validation-counts" class="transfer-list"></div></div>
-      <div id="datasets" class="dataset-block"><div class="dataset-intro"><p class="kicker">Open data · Table VI</p><h3>Which studies release their data?</h3><p id="dataset-scope"></p></div><div class="table-scroll"><div id="dataset-table"></div></div></div>
+      <div id="datasets" class="dataset-block"><div class="dataset-intro"><p class="kicker">Open data · Table XIV</p><h3>Which studies release their data?</h3><p id="dataset-scope"></p></div><div class="table-scroll"><div id="dataset-table"></div></div></div>
     </div></section>
 
     <section id="library" class="shell chapter">
-      <div class="section-top"><div><p class="kicker">Reference index</p><h2>Research library</h2></div><p>Reference numbers match the PDF. The library includes the original studies, background reviews and general policy references.</p></div>
+      <div class="section-top"><div><p class="kicker">Reference index</p><h2>Research library</h2></div><p>Reference numbers match the PDF. The 96 coded references include six reviews and background papers. The 37 additional works cover task policies, dynamics and related research.</p></div>
       <form class="library-form" id="library-form" role="search">
         <label class="search-label">Search papers<input id="query" type="search" placeholder="Title, author, topic or [53]" autocomplete="off"></label>
         <label>Class<select id="class-filter"></select></label><label>Year<select id="year-filter"></select></label>
@@ -120,7 +152,7 @@
       <div id="outlook-grid" class="outlook-grid"></div>
     </div></section>
   </main>
-  <footer class="shell footer"><div class="footer-top"><div><a class="brand" href="#overview">Shape Survey</a><p>Learning to Shape Deformable Objects</p></div><div><a href="downloads/survey.pdf">Survey PDF</a><a href="downloads/references.bib" download>BibTeX</a><a href="#overview">Back to top</a></div></div>
+  <footer class="shell footer"><div class="footer-top"><div><a class="brand" href="#overview">Shape Survey</a><p>Beyond Prescribed Geometry</p></div><div><a href="downloads/survey.pdf">Survey PDF</a><a href="downloads/references.bib" download>BibTeX</a><a href="#overview">Back to top</a></div></div>
     <details id="credits"><summary>Photograph credits and related survey</summary><div id="credit-list"></div><p>The organization of the theory lab, method comparison and data examples draws on the companion project for Zhou, Hu and colleagues’ survey of vision-based tactile intelligence. <a href="https://juuhuu.github.io/VBTSwebsite/#theory">Tactile Sight Explorer</a>.</p></details>
   </footer>
   <noscript><p class="shell">The interactive examples and reference filters require JavaScript. The <a href="downloads/survey.pdf">survey PDF</a> and <a href="downloads/references.bib">bibliography</a> are available directly.</p></noscript>

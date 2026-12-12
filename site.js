@@ -4,7 +4,7 @@
   const get = id => document.getElementById(id);
   const byKey = new Map(data.papers.map(p => [p.id, p]));
   const photos = new Map(data.media.map(p => [p.id, p]));
-  const names = {C:"Explicit", H:"Hybrid", L:"Policy", E:"Enabling", S:"Review", X:"General context"};
+  const names = {C:"Explicit", H:"Hybrid", L:"Policy", E:"Enabling", S:"Review", X:"General context", T:"Supplement"};
   const periodName = p => p === "through2022" ? "≤2022" : p;
   const representative = data.papers.filter(p => p.setting);
   const paired = representative.filter(p => p.setting === "S+R");
@@ -90,7 +90,7 @@
   }
   methodA.addEventListener("change",renderComparison); methodB.addEventListener("change",renderComparison); renderComparison();
 
-  // Connections among the approaches (Fig. 15, Table II): what the source gives for the receiver's limitation.
+  // Connections among the approaches (Fig. 15, Table VII): what the source gives for the receiver's limitation.
   const linkNames = {servo:"Local visual servoing", model:"Predictive control", policy:"Goal-conditioned policies", extra:"Additional learning roles"};
   const links = [
     {from:"servo",to:"model",limit:"Model bias",text:"A local residual fitted to measured motion corrects the rollouts.",refs:["gnncable2022"]},
@@ -99,14 +99,16 @@
     {from:"policy",to:"model",limit:"Costly action search",text:"Policy proposals narrow the actions the model has to compare.",refs:["robocook2023"]},
     {from:"servo",to:"policy",limit:"Residual shape error",text:"Feedback finishes the alignment once the policy has brought the object close.",refs:["rtff"]},
     {from:"policy",to:"servo",limit:"Poor Jacobian initialization",text:"Large policy motions initialize the Jacobian before feedback takes over.",refs:["curriculum2026","rljacobian"]},
-    {from:"extra",to:"servo",limit:"Occluded features",text:"Recovered geometry and predicted placement targets let feedback resume.",refs:["acmvitac2026","tax3d2024"],proposed:true},
-    {from:"servo",to:"extra",limit:"Open-loop placement",text:"Tracking points against their predicted targets can correct the placement.",refs:["tax3d2024"],proposed:true},
-    {from:"extra",to:"model",limit:"Unknown material",text:"Material estimates and reference goals condition the planner.",refs:["adaptigraph2024","padlos2026","novaflow2025"]},
+    {from:"extra",to:"servo",limit:"Occluded features",text:"Tactile measurements could restore the geometry needed for tracking.",refs:["acmvitac2026","yu2022"],proposed:true},
+    {from:"servo",to:"extra",limit:"Open-loop placement",text:"Tracking points against their predicted targets can correct the placement.",refs:["tax3d2024","yu2022"],proposed:true},
+    {from:"extra",to:"model",limit:"Unknown material",text:"Material estimates from motion can condition the planner.",refs:["adaptigraph2024","padlos2026"]},
     {from:"model",to:"extra",limit:"Ambiguous stiffness",text:"The planner can choose pushes that separate competing stiffness estimates.",refs:["adaptigraph2024"]},
-    {from:"extra",to:"policy",limit:"Unspecified goal or material",text:"Predicted goal shapes and material parameters condition the policy.",refs:["defgoal2023","gendom"]},
-    {from:"policy",to:"extra",limit:"Similar-looking materials",text:"Motion during execution tells the materials apart.",refs:["materialdiff2026"]}
+    {from:"extra",to:"policy",limit:"Unspecified goal or material",text:"Predicted goals, flow or material context can guide action selection.",refs:["defgoal2023","gendom","novaflow2025"]},
+    {from:"policy",to:"extra",limit:"Similar-looking materials",text:"Motion during execution can help distinguish similar materials.",refs:["materialdiff2026"]}
   ];
   const requirements = {
+    "extra|model":"A probe is informative when different materials respond differently to the same push.",
+    "policy|servo":"Switch to local control only if the grasp supports correction.",
     "model|servo":"Requires a fitted model that stays accurate along the rollout.",
     "model|policy":"Predefined motions limit the proposals the model can rank.",
     "extra|policy":"Some materials stay hard to distinguish during motion.",
@@ -175,6 +177,61 @@
   }
   get("sensor-case").addEventListener("change",renderSensing); renderSensing();
 
+  // Linked plates use the page anchors and bibliography of the downloadable manuscript.
+  const plateSelect = get("plate-select");
+  const plates = data.plates;
+  for (const [kind, title] of [["figure","Figures"], ["table","Tables"]]) {
+    const group = node("optgroup");
+    group.label = title;
+    for (const plate of plates.filter(p => p.id.startsWith(kind + "-"))) {
+      group.append(new Option(plate.label + " · " + plate.title, plate.id));
+    }
+    plateSelect.append(group);
+  }
+  function showPlate(id, scroll = false) {
+    const i = plates.findIndex(p => p.id === id);
+    if (i < 0) return;
+    const plate = plates[i], img = get("plate-image"), credit = get("plate-credit");
+    plateSelect.value = id;
+    img.width = plate.width;
+    img.height = plate.height;
+    img.alt = plate.label + ". " + plate.title;
+    img.src = plate.path;
+    get("plate-zoom").href = get("plate-full").href = plate.path;
+    get("plate-pdf").href = "downloads/survey.pdf#page=" + plate.page;
+    get("plate-pdf").textContent = "PDF · p. " + plate.page + " ↗";
+    get("plate-description").textContent = img.alt;
+    get("plate-prev").disabled = i === 0;
+    get("plate-next").disabled = i === plates.length - 1;
+    for (const a of document.querySelectorAll(".plate-links a")) {
+      if (a.hash === "#" + id) a.setAttribute("aria-current","true");
+      else a.removeAttribute("aria-current");
+    }
+    credit.replaceChildren();
+    if (plate.credits.length) {
+      const first = plate.credits[0];
+      credit.append("Photographs cropped and labelled under ", link(first.license, first.licenseUrl), " from ");
+      plate.credits.forEach((item, index) => {
+        if (index) credit.append(", ");
+        credit.append(link(item.text + " [" + byKey.get(item.key).number + "]", item.url));
+      });
+      credit.append(".");
+    }
+    if (scroll) get("figures").scrollIntoView({block:"start"});
+  }
+  function choosePlate(id) {
+    history.replaceState(null, "", "#" + id);
+    showPlate(id);
+  }
+  document.querySelector(".plate-links").addEventListener("click", event => {
+    const target = event.target.closest("a");
+    if (target && target.hash === location.hash) showPlate(target.hash.slice(1), true);
+  });
+  plateSelect.addEventListener("change", () => choosePlate(plateSelect.value));
+  get("plate-prev").addEventListener("click", () => choosePlate(plates[plateSelect.selectedIndex-1].id));
+  get("plate-next").addEventListener("click", () => choosePlate(plates[plateSelect.selectedIndex+1].id));
+  showPlate("figure-2");
+
   const fields = {q:"query", c:"class-filter", year:"year-filter", set:"set-filter", object:"object-filter"};
   function libraryLink(filters) {
     const tail=new URLSearchParams(filters).toString(); return "#library"+(tail?"?"+tail:"");
@@ -184,13 +241,14 @@
     if (location.hash !== target) history.pushState(null,"",target);
     readHash();
   }
+  get("paper-count").textContent=data.papers.length;
   get("original-count").textContent=data.totals.N;
   get("catalogue-count").textContent=representative.length;
   const heat=node("table","","heat"), head=heat.createTHead().insertRow();
   for(const title of ["Class",...data.periods.map(p=>periodName(p)+(p==="2026"?"*":"")),"All"]) {
     const th=node("th",title);th.scope="col";head.append(th);
   }
-  const classColor = {C:"#2FA9B8", H:"#DDA62B", L:"#E2574C", E:"#9BA6B0"};
+  const classColor = {C:"#249EAE", H:"#D19B23", L:"#DB5A4E", E:"#97A3AD"};
   const heatBody=heat.createTBody();
   for(const code of ["C","H","L","E"]) {
     const row=heatBody.insertRow(), th=node("th");th.scope="row";
@@ -200,7 +258,7 @@
       const cell=row.insertCell(), share=total?count/total:0, filter=button("",action);
       const bar=node("span","","share-bar"), fill=node("i");
       fill.style.width=(100*share).toFixed(1)+"%";fill.style.background=classColor[code];bar.append(fill);
-      filter.append(node("strong",count?String(count):"–"),node("span",count?(100*share).toFixed(1).replace(/\.0$/,"")+"%":"","share"),bar);
+      filter.append(node("strong",String(count)),node("span",(100*share).toFixed(1).replace(/\.0$/,"")+"%","share"),bar);
       filter.setAttribute("aria-label",label+", "+count+" studies");
       cell.append(filter);return cell;
     };
@@ -208,14 +266,14 @@
       cellFor(data.counts[period][code],data.counts[period].N,()=>browse({c:code,year:period}),names[code]+", "+periodName(period));
     cellFor(data.totals[code],data.totals.N,()=>browse({c:code}),names[code]+", all periods").className="total";
   }
-  get("heatmap").append(heat,node("p","Each cell gives the number of studies and its share of that period; the bar length is the share. Colours identify the class and are the ones used in the paper. *Through November 5, 2026.","heat-note"));
+  get("heatmap").append(heat,node("p","The bar gives the share of studies in that period. Colours match Fig. 17. *Through November 5, 2026.","heat-note"));
   const physical=representative.filter(p=>p.setting.includes("R")).length;
   get("validation-scope").textContent=physical+" of the "+representative.length+" representative methods report physical tests. Of these, "+paired.length+" also report independent simulation tests. The three rows partition those "+paired.length+" studies.";
   for(const [value,label] of Object.entries(useLabels)){
     const n=paired.filter(p=>p.transfer===value).length, b=button("",()=>browse({set:value}));
     b.append(node("strong",String(n)),node("span",label));get("validation-counts").append(b);
   }
-  // Open-source datasets (Table VI): one row per study, with a link to the data.
+  // Open-source datasets (Table XIV): one row per study, with a link to the data.
   const settingName = {"Real":"Real","Sim.":"Simulated","Both":"Real and simulated"};
   const dataTable=node("table","","dataset-table"), dataHead=dataTable.createTHead().insertRow(), dataBody=dataTable.createTBody();
   for(const title of ["Study","Setting","Released data","Contents","Data"]){const th=node("th",title);th.scope="col";dataHead.append(th);}
@@ -228,11 +286,11 @@
   }
   get("dataset-table").append(dataTable);
   const checked=new Date(data.training[0].checked+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"});
-  get("dataset-scope").textContent=data.training.length+" of the "+data.totals.N+" cited studies list a dataset for download. Amounts are in each source's own unit and are not comparable across rows. The links were seen on "+checked+"; the files were not downloaded. Code, pretrained weights and data-generation scripts are not counted.";
+  get("dataset-scope").textContent=data.training.length+" of the "+data.totals.N+" original studies in the coded corpus list a dataset for download. Amounts are in each source's own unit and are not comparable across rows. The links were last checked on "+checked+" without downloading the files. Code, pretrained weights and data-generation scripts are not counted.";
 
   options(get("class-filter"),[["","All classes"],...Object.entries(names).map(([k,v])=>[k,k+" · "+v])]);
   options(get("year-filter"),[["","All periods"],...data.periods.map(p=>[p,periodName(p)])]);
-  options(get("set-filter"),[["","All references"],["original","Original studies"],["representative","Representative methods"],["S","Simulation tests only"],["R","Physical robot tests only"],["S+R","Both test settings"],...Object.entries(useLabels)]);
+  options(get("set-filter"),[["","All references"],["original","Original coded studies"],["supplement","Task policies and related work"],["representative","Representative methods"],["S","Simulation tests only"],["R","Physical robot tests only"],["S+R","Both test settings"],...Object.entries(useLabels)]);
   options(get("object-filter"),[["","All references"],...Array.from(new Set(representative.map(p=>p.object))).sort().map(o=>[o,o])]);
   const normalize=s=>s.toLocaleLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[–—-]/g," ");
   const searchKeys=new Map(data.papers.map(p=>[p.id,normalize([p.title,...p.authors,p.venue,p.name,p.object,p.component,p.execution,p.year].filter(Boolean).join(" "))]));
@@ -249,6 +307,7 @@
     const f=readFilters(), raw=f.q||"", exact=raw.match(/^\[?(\d{1,3})\]?$/), terms=normalize(raw).split(/\s+/).filter(Boolean);
     const results=data.papers.filter(p=>{
       if(f.c&&p.code!==f.c || f.year&&p.period!==f.year || f.object&&p.object!==f.object) return false;
+      if(f.set==="supplement" && p.code!=="T")return false;
       if(f.set==="original" && !["C","H","L","E"].includes(p.code))return false;
       if(f.set==="representative"&&!p.setting)return false;
       if(["S","R","S+R"].includes(f.set)&&p.setting!==f.set)return false;
@@ -288,6 +347,7 @@
   get("prev-page").addEventListener("click",()=>changePage(-1));get("next-page").addEventListener("click",()=>changePage(1));
   function readHash(){
     const hash=location.hash.slice(1), single=/^paper-(\d+)$/.exec(hash);
+    if (/^(figure|table)-[0-9]+$/.test(hash)) showPlate(hash, true);
     if(hash==="sensing") get("sensing").open=true;
     if(single||hash.split("?")[0]==="library"){
       const params=single?new URLSearchParams({q:"["+single[1]+"]"}):new URLSearchParams(hash.split("?")[1]||"");

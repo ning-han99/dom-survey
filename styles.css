@@ -146,7 +146,7 @@ details>summary{cursor:pointer;font-weight:600}
 .connection-block{border-top:1px solid var(--line);padding-top:1.7rem;margin:2rem 0 2.2rem;display:grid;grid-template-columns:.8fr 1.2fr;align-items:start;gap:clamp(1.25rem,5vw,4rem)}
 .connection-block h3{margin:.45rem 0 .55rem}.connection-block>div>p:not(.kicker){color:var(--muted)}.connection-block .compare-selectors{margin:.9rem 0 0}
 .link-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.link-card{background:#fbfcf9;border-top:3px solid var(--green);padding:.8rem .9rem .7rem}
-.link-card.servo{border-color:#21678C}.link-card.model{border-color:#A55518}.link-card.policy{border-color:#297458}.link-card.extra{border-color:#71588C}
+.link-card.servo{border-color:#2E78A6}.link-card.model{border-color:#B5621B}.link-card.policy{border-color:#2B8361}.link-card.extra{border-color:#7D62A8}
 .link-direction{font-size:.8rem;font-weight:650;color:var(--muted);margin:0 0 .35rem}.link-card h4{margin:0 0 .3rem;font:650 1.12rem var(--display);letter-spacing:-.02em}.link-card p{margin:0 0 .45rem;font-size:.95rem}
 .link-note{font-size:.8rem;color:var(--muted)}.link-requirement{grid-column:1/-1;margin:0;font-style:italic;color:var(--muted);font-size:.93rem}
 .dataset-block{scroll-margin-top:5.3rem;border-top:1px solid var(--line);padding-top:2rem;margin-top:2.2rem}
@@ -155,4 +155,59 @@ details>summary{cursor:pointer;font-weight:600}
 .dataset-table th,.dataset-table td{padding:.5rem .8rem;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;font-size:.93rem}
 .dataset-table thead th{font-size:.82rem;color:var(--green);background:#e1ebde}.dataset-table tbody th{font-weight:400;white-space:nowrap}
 .data-link{color:var(--green);font-weight:650;white-space:nowrap;text-decoration:underline}
-@media(max-width:760px){.connection-block{grid-template-columns:1fr}.link-grid{grid-template-columns:1fr}.heat th:first-child{width:5.6rem;font-size:.74rem}.heat button .share{display:none}}
+@media(max-width:760px){.connection-block{grid-template-columns:1fr}.link-grid{grid-template-columns:1fr}.heat th:first-child{width:5.6rem;font-size:.74rem}}
+
+/* Figure and table viewer. The source PDF stays available for vector zoom. */
+#figures{border-bottom:1px solid var(--line)}
+.plate-links,.plate-controls,.plate-viewer figcaption{display:flex;align-items:center;flex-wrap:wrap}
+.plate-links{gap:.5rem;margin-bottom:1rem}
+.plate-links a{font-size:.89rem;font-weight:600;padding:.48rem .94rem;background:var(--pale);border-radius:2rem;text-decoration:none}
+.plate-links a:hover{box-shadow:inset 0 0 0 1px var(--green)}
+.plate-links a[aria-current]{color:white;background:var(--green)}
+.plate-viewer{background:white;border:1px solid var(--line);border-radius:.95rem;overflow:hidden}
+.plate-controls{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:.8rem;background:#f3f6f1;border-bottom:1px solid var(--line);padding:1rem 1.25rem}
+.plate-controls select{min-width:0;width:100%;font-weight:600;text-overflow:ellipsis}
+.plate-controls button{width:2.65rem;height:2.65rem;border-radius:50%;border:1px solid var(--line);background:white;color:var(--green);font-size:1.35rem;line-height:1}
+.plate-controls button:enabled:hover{background:var(--green);color:white}
+.plate-controls a,.plate-viewer figcaption a{font-weight:600;white-space:nowrap}
+.plate-controls a{margin-left:1rem;font-size:.94rem}
+.plate-art{cursor:zoom-in;display:block;margin:clamp(.55rem,2.5vw,2.2rem)}
+.plate-art img{display:block;width:auto;max-width:100%;height:auto;margin:auto}
+.plate-viewer figcaption{justify-content:space-between;gap:.45rem 1rem;padding:1rem 1.4rem;border-top:1px solid var(--line);font-size:.92rem}
+#plate-description{font-weight:600}
+#plate-credit{flex-basis:100%;color:var(--muted);font-size:.83rem}
+#plate-credit:empty{display:none}
+#plate-credit a{white-space:normal}
+@media(min-width:761px) and (max-width:1040px){
+ .header-inner,.masthead nav{gap:.8rem}.masthead nav a{font-size:.82rem}
+ .paper-short{display:inline}.paper-long{display:none}
+}
+@media(max-width:760px){
+ .plate-controls{grid-template-columns:auto minmax(0,1fr) auto;gap:.5rem;padding:.8rem}
+ .plate-controls select{grid-column:1/-1;grid-row:1;font-size:.94rem}
+ .plate-controls a{grid-column:2;grid-row:2;justify-self:center;margin:0}
+ .plate-controls button{grid-row:2}
+ .plate-links{gap:.35rem}.plate-links a{font-size:.8rem;padding:.4rem .67rem}
+ .plate-viewer figcaption{padding:.8rem;font-size:.86rem}
+}
+
+/* Stack counts above shares where the narrow columns would squeeze the two values. */
+@media(max-width:1180px){
+ .evidence-grid{grid-template-columns:1fr}
+ .heat th:first-child{width:6.8rem}
+}
+@media(max-width:690px){
+ .heat{border-spacing:2px}
+ .heat th:first-child{width:5.3rem}
+ .heat th{font-size:.73rem;padding:0}
+ .heat td{padding:0}
+ .heat button{grid-template-columns:1fr;text-align:center;justify-items:stretch;padding:.3rem .1rem .42rem}
+ .heat button .share{text-align:center;font-size:.71rem;line-height:1.2}
+ .heat button .share-bar{margin-inline:.12rem}
+ .heat button strong{font-size:.98rem}
+}
+@media(max-width:370px){
+ .heat th:first-child{width:4.35rem;font-size:.68rem}
+ .heat th,.heat button .share{font-size:.63rem}
+ .heat .class-swatch{width:.42rem;margin-right:.15rem}
+}
