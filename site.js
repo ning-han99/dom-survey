@@ -253,7 +253,7 @@
   for(const title of ["Class",...data.periods.map(p=>periodName(p)+(p==="2026"?"*":"")),"All"]) {
     const th=node("th",title);th.scope="col";head.append(th);
   }
-  const classColor = {C:"#087D90", H:"#BC7600", L:"#BD4161", E:"#687888"};
+  const classColor = {C:"#10B3CA", H:"#FFB225", L:"#FE6964", E:"#93A8BF"};
   const heatBody=heat.createTBody();
   for(const code of ["C","H","L","E"]) {
     const row=heatBody.insertRow(), th=node("th");th.scope="row";
