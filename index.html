@@ -8,6 +8,9 @@
   <title>Beyond Prescribed Geometry · Shape Survey</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="dlo.css">
+  <script defer src="dlo-engine.js"></script>
+  <script defer src="dlo-lab.js"></script>
   <script defer src="review-data.js"></script>
   <script defer src="lab.js"></script>
   <script defer src="site.js"></script>
@@ -19,7 +22,7 @@
       <a class="brand" href="#overview" aria-label="Shape Survey home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Shape Survey</a>
       <button class="menu-toggle" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
       <nav id="navigation" aria-label="Main navigation">
-        <a href="#figures">Figures</a><a href="#theory">Theory</a><a href="#methods">Methods</a><a href="#tasks">Tasks</a><a href="#evidence">Evidence</a><a href="#library">Library</a><a href="#outlook">Outlook</a>
+        <a href="#figures">Figures</a><a href="#theory">Shape lab</a><a href="#methods">Methods</a><a href="#tasks">Tasks</a><a href="#evidence">Evidence</a><a href="#library">Library</a><a href="#outlook">Outlook</a>
       </nav>
       <a class="paper-link" href="downloads/survey.pdf" aria-label="Read the survey PDF"><span class="document-icon" aria-hidden="true"></span><span class="paper-long">Read paper</span><span class="paper-short">PDF</span></a>
     </div>
@@ -31,7 +34,7 @@
         <h1 id="hero-title">Beyond prescribed <em>geometry</em></h1>
         <p class="subtitle">A survey bridging shape control and learning-based policies in deformable object manipulation</p>
         <p class="hero-summary">A robot can align two corners it already holds. How does it choose which layer to grasp, when to fold, and whether to try again?</p>
-        <div class="hero-actions"><a class="button primary" href="#figures">Explore figures and tables</a><a class="button secondary" href="#library">Browse papers</a></div>
+        <div class="hero-actions"><a class="button primary" href="#figures">Explore figures and tables</a><a class="button secondary" href="controller.html">Try the DLO controller ↗</a></div>
       </div>
       <figure class="hero-figure">
         <img src="assets/photos/cable-shaping.webp" width="1000" height="525" fetchpriority="high" alt="Two robot grippers hold a red cable in a U shape on a work surface.">
@@ -77,6 +80,9 @@
     </section>
 
     <section id="theory" class="shell chapter">
+      <div id="controller" class="dlo"></div>
+      <details class="original-exercise">
+        <summary>Explore partial observation and model mismatch in a single-input example</summary>
       <div class="section-top"><div><p class="kicker">Theory · fixed contact</p><h2>Inside the shape loop</h2></div><p>A controller sees points on a cable and estimates how a gripper motion will move them. Change that estimate and apply the same feedback law.</p></div>
       <div class="lab">
         <div class="plot-area">
@@ -97,6 +103,7 @@
         </div>
       </div>
       <details class="model-details"><summary>How the illustrative model works</summary><p>The left end is fixed. At normalized position <var>x</var>, a vertical displacement <var>u</var> at the right end changes height by <span class="math">u[x + c sin(πx)]</span>. The actual response uses <span class="math">c = 0.48</span>. Each correction projects the visible point errors onto the estimated response. The second target adds a bend proportional to <span class="math">sin(2πx)</span> that this single gripper motion cannot reproduce. With a matched response and unit gain, one step removes the reachable component. The remaining root mean square error measures the residual over visible points.</p></details>
+      </details>
     </section>
 
     <section id="methods" class="chapter tinted"><div class="shell">

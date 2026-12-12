@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fafbf8">
+  <title>DLO shape controller · Shape Survey</title>
+  <meta name="description" content="Compare Jacobian feedback and model predictive control on a planar elastic rod. Edit the target curve and experiment with finite element parameters.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="dlo.css">
+  <script defer src="dlo-engine.js"></script>
+  <script defer src="dlo-lab.js"></script>
+</head>
+<body class="dlo-page">
+  <header class="masthead">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html" aria-label="Shape Survey home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Shape Survey</a>
+      <a class="dlo-back" href="index.html#theory" id="dlo-back">← Back to survey</a>
+      <a class="paper-link" id="dlo-language" href="?lang=zh">中文</a>
+    </div>
+  </header>
+  <main class="shell">
+    <div id="controller" class="dlo" data-standalone></div>
+    <noscript>Enable JavaScript to run the finite element simulation.</noscript>
+  </main>
+</body>
+</html>
