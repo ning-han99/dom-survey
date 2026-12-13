@@ -55,7 +55,7 @@
   const architectures = {
     servo:{name:"Local visual servoing", output:"Observable shape features or a local deformation Jacobian.",
       decision:"A feedback law turns measured feature error into a small gripper motion.",
-      contact:"A tracked grasp and repeatable feature correspondence over the update interval.",
+      contact:"Both cited controllers assume an existing rigid grasp and track corresponding features during deformation.",
       limit:"Hidden features or weakly excited motions slow Jacobian estimation. A new grasp changes the local relation.",
       refs:["prescribed2025","yu2022"]},
     model:{name:"Predictive control", output:"Future shapes under specified actions or manipulation primitives.",

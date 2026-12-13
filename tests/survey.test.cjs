@@ -53,3 +53,20 @@ test("Table data uses the compiled paper's reference numbers and consistent colu
     }
   }
 });
+
+test("Task condition cards and Table VI give the same assumptions and citations", () => {
+  const {conditions} = window.REVIEW_DATA;
+  const rows = tables["table-6"].parts[0].rows;
+  const numbers = new Map(papers.map(p => [p.id, p.number]));
+  assert.equal(rows.length, conditions.length);
+  for (const [i, item] of conditions.entries()) {
+    assert.equal(rows[i][0], item.condition);
+    for (const [j, role] of ["servo", "model", "policy"].entries()) {
+      const {text, refs} = item[role];
+      const cell = rows[i][j + 1];
+      const citations = Array.from(cell.matchAll(/href="#paper-(\d+)"/g), m => +m[1]);
+      assert.equal(cell.replace(/<a [^>]+>\[\d+\]<\/a>/g, "").trim(), text);
+      assert.deepEqual(citations, Array.from(refs, id => numbers.get(id)));
+    }
+  }
+});
