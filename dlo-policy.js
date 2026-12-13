@@ -4,8 +4,8 @@
 ((root,make)=>{
   if(typeof module==="object" && module.exports) module.exports=make(require("./dlo-engine.js"));
   else root.DLOPolicy=make(root.DLO);
-})(globalThis,({HOME,limitStep,clamp,defaults})=>{
-  const ALL=[true,true], radius=.0025;
+})(globalThis,({limitStep,clamp,defaults})=>{
+  const ALL=[true,true];
   const openStart=[-.116,.115,.144,.10];
   const defaultMask={center:0,width:.19};
   function measure(samples,mask=null) {
@@ -70,21 +70,5 @@
     }
     return {du:limitStep(hands,du,step/1000),close};
   }
-  // The supports carry the rod until both grippers latch. A close request
-  // can only capture a tip within the tolerance and the per-axis rate limit.
-  function approach(hands,held,command,ends=HOME,step=defaults.step) {
-    const u=Float64Array.from(hands),next=held.slice();
-    for(let side=0;side<2;++side) {
-      const j=2*side;
-      if(held[side]) continue;
-      const dx=ends[j]-hands[j],dy=ends[j+1]-hands[j+1];
-      if(command.close[side] && Math.hypot(dx,dy)<=radius && Math.max(Math.abs(dx),Math.abs(dy))<=step/1000) {
-        u[j]=ends[j];u[j+1]=ends[j+1];next[side]=true;
-      } else {
-        u[j]+=command.du[j];u[j+1]+=command.du[j+1];
-      }
-    }
-    return {hands:u,held:next};
-  }
-  return {measure,features,network,action,approach,openStart,defaultMask,radius};
+  return {measure,features,network,action,openStart,defaultMask};
 });

@@ -4,7 +4,7 @@
   if(!host) return;
   const el=id=>document.getElementById("dl-"+id);
   const {defaults,DT,HOME,X,YMIN,YMAX,bounds,setGrip,arcLength,clamp}=window.DLO;
-  const T=window.DLOTrials, P=window.DLOPolicy;
+  const T=window.DLOTrials, P=window.DLOPolicy, G=window.DLOPickup;
   let scenario="full",count=T.frames(scenario),total=count*DT;
   let open=Float64Array.from(P.openStart);
   const mask={...P.defaultMask};
@@ -107,12 +107,11 @@
               <strong id="dl-visible"></strong>
             </div>
             <div class="dl-condition" id="dl-pickup" hidden>
-              <div id="dl-stages"><span>Approach</span><b>›</b><span>Grasp</span><b>›</b><span>Shape</span></div>
+              <div id="dl-stages">
+                <strong id="dl-phase"></strong>
+                <span>Opening <output id="dl-gap">30.0 mm</output></span>
+              </div>
               <button type="button" id="dl-open-start">New start</button>
-            </div>
-            <div id="dl-missing" hidden>
-              <span id="dl-reason"></span>
-              <button type="button" id="dl-switch-policy">Use Policy</button>
             </div>
             <div class="dl-view">
               <div class="dl-legend">
@@ -141,12 +140,15 @@
                 <option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1">1×</option>
               </select>
             </div>
-            <label id="dl-encoder-option" hidden><input type="checkbox" id="dl-encoders">Use encoders for hidden endpoints in Jacobian and MPC</label>
             <p id="dl-feedback"></p>
           </div>
           <div class="dl-panel dl-error">
             <div class="dl-chart-title">
-              <h3>RMS shape error <small>(mm)</small></h3>
+              <h3 id="dl-rms-title">RMS shape error <small>(mm)</small></h3>
+              <select id="dl-trace" aria-label="Pickup chart" hidden>
+                <option value="error">RMS shape error (mm)</option>
+                <option value="gap">Jaw opening (mm)</option>
+              </select>
               <div class="dl-values">
                 ${entries.map(k=>`<button type="button" data-method="${k}" aria-pressed="false" title="Show this controller"><i class="dl-key ${k}"></i>${methods[k]} <strong id="dl-rms-${k}"></strong></button>`).join("")}
               </div>
@@ -157,6 +159,18 @@
             </div>
             <div class="dl-chart-note">${icon("drag")}<span id="dl-note"></span></div>
           </div>
+          <section id="dl-pickup-results" class="dl-panel" hidden>
+            <h3>At the instant of closure</h3>
+            <p>Select a time to inspect the first frame after the opening reaches the 10 mm cable diameter. Each jaw must be within 2.5 mm of its assigned end.</p>
+            <table>
+              <thead><tr><th scope="col">Controller</th><th scope="col">Time</th><th scope="col">A offset</th><th scope="col">B offset</th><th scope="col">Held</th></tr></thead>
+              <tbody>
+                ${entries.map(k=>`<tr id="dl-outcome-${k}"><th scope="row">${methods[k]}</th>
+                  <td><button type="button" data-closure="${k}" aria-label="Inspect ${methods[k]} at closure"></button></td>
+                  <td></td><td></td><td></td></tr>`).join("")}
+              </tbody>
+            </table>
+          </section>
         </div>
         <div class="dl-panel dl-settings">
           <div class="dl-params">
@@ -172,6 +186,9 @@
               <div class="dl-net">MLP &nbsp; 18 → 32 → 24 → 3</div>
             </div>
             ${slider("step")}
+            <div id="dl-gap-control" hidden>
+              <span>Jaw speed limit</span><strong>${G.closingSpeed} mm/s</strong>
+            </div>
             <div class="dl-switch-line">
               <span>Shared motion limit</span>
               <label id="dl-prediction-label" hidden><input type="checkbox" id="dl-prediction" checked>Show prediction</label>
@@ -220,22 +237,21 @@
             <p>Each gripper uses its contact state, gripper positions relative to known target endpoints, and average visible errors and visibility in three cable segments. Open jaws also see their distance to the supported ends. The network outputs X and Y motion and a close command. Each end has a fixed assignment.</p>
           </section>
           <section><h3>What the mask hides</h3>
-            <p>The camera loses every cable landmark in the shaded band. Policy can still compare gripper positions with the known goal endpoints. Use the encoder option to give Jacobian and MPC endpoint feedback even when the camera loses sight of a grasp.</p>
+            <p>The shaded band removes camera measurements, including the ends. Jacobian and MPC use only visible shape errors. Policy also compares its gripper positions with the known goal endpoints. The orange reference stays visible so you can compare it with the measured cable.</p>
           </section>
         </div>
         <section class="dl-results">
           <h3>Held-out simulations</h3>
-          <p>Each cell counts how many of 150 new targets ended within 2 mm RMS across all 25 cable points. Each run lasted 3.2 s with pre-grasps or 4.8 s with pickup.</p>
+          <p>Each cell counts successes on 150 held-out targets. The final RMS error over all 25 points must be at most 2 mm. Pickup also requires two secure grasps. Runs last 3.2 s with pre-grasps and 4.8 s with pickup.</p>
           <table>
             <thead><tr><th scope="col">Scenario</th><th scope="col">Jacobian</th><th scope="col">MPC</th><th scope="col">Policy</th></tr></thead>
             <tbody>
               <tr><th scope="row">Full view</th><td>150</td><td>150</td><td>150</td></tr>
               <tr><th scope="row">Occlusion</th><td>92</td><td>96</td><td>150</td></tr>
-              <tr><th scope="row">Occlusion with encoders for all</th><td>150</td><td>150</td><td>150</td></tr>
-              <tr><th scope="row">No pre-grasp</th><td>—</td><td>—</td><td>150</td></tr>
+              <tr><th scope="row">No pre-grasp · 35 mm/s</th><td>7</td><td>75</td><td>150</td></tr>
             </tbody>
           </table>
-          <p>Both shape controllers reached every target once they could use the held endpoints. A dash means that the controller requires an existing grasp. Policy captured both supported ends in all 150 pickup runs. These tests used one simulated rod, known targets and ideal gripper positions.</p>
+          <p>All three methods share a 35 mm/s jaw speed limit. Jacobian and MPC reduce position and opening errors together, so the jaws can close before reaching the ends. Policy learns when to request closure. The outcomes depend on the starting offsets, control objectives and simplified contact rule.</p>
         </section>
         <p class="dl-sources"><a href="training/evaluation.json" target="_blank" rel="noopener">Simulation results</a> · <a href="downloads/policy-examples.npz" download>Training and validation data (NPZ)</a> · <a href="https://github.com/ning-han99/dom-survey/tree/main/training" target="_blank" rel="noopener">Training code</a></p>
       </details>
@@ -253,8 +269,16 @@
           </section>
           <section><h3>Feedback and scoring</h3>
             <p>Jacobian uses damped least squares with the current static sensitivity. MPC linearizes a nonlinear rollout, solves a bounded quadratic problem and applies the first move. Its dotted curve shows the predicted terminal shape.</p>
-            <p>Under occlusion, both omit masked rows by default. Enabling encoders adds the two known endpoint positions to their shape errors. MPC propagates a model from the known start and corrects predictions using visible output residuals. The RMS score uses all 25 landmarks, including hidden ones.</p>
-            <p>Before pickup, supports hold the cable. A jaw latches when it commands closure within 2.5 mm and can reach the tip in one step. The supports release after both contacts. The Jacobian and MPC implementations assume those contacts already exist.</p>
+            <p>Under occlusion, Jacobian and MPC receive only the visible points. They propagate the last commanded pose or a model prediction from the known start. Hidden positions do not enter the feedback errors. Full-shape RMS is a separate evaluation signal.</p>
+          </section>
+          <section><h3>Five pickup inputs</h3>
+            <p>The free grippers move in X and Y with a shared opening. Jacobian applies damped feedback to these five coordinates. MPC plans rate-limited motions over its prediction horizon. Both aim for the supported ends and a closed jaw at the same time. Policy starts closing when both network outputs request it.</p>
+          </section>
+          <section><h3>Contact timing</h3>
+            <p>The opening starts at 30 mm and changes by at most 1.4 mm per 40 ms step (35 mm/s). We interpolate the jaw centers at the instant the opening crosses 10 mm. A jaw captures an end within 2.5 mm if it can seat the end within its step limit. Closing too early misses the end. A closed jaw cannot pick it up by passing over it later.</p>
+          </section>
+          <section><h3>After contact</h3>
+            <p>A captured end stops the linked jaws at the cable diameter. Both supports remain until both ends are secure. Only then do the controllers switch to shape tracking. This simplified contact model omits friction, impact forces and automatic retries.</p>
           </section>
         </div>
         <p class="dl-sources">Further reading ·
@@ -283,7 +307,7 @@
   function simulate() {
     clearTimeout(maskTimer);
     renderJob=0;
-    const result=T.run({scenario,pose,config,mask,open,perturb,encoders:el("encoders").checked});
+    const result=T.run({scenario,pose,config,mask,open,perturb});
     ({model,target,history}=result);
     Object.assign(extent,{x:X+.042,depth:.14,height:YMAX});
     includeCurve(target.q);
@@ -293,13 +317,14 @@
       if(row.forecast) includeCurve(row.forecast);
     }
     chartMax=4*niceInterval(Math.max(result.peak,1)/4);
+    if(pickup()) updateClosures();
     syncTarget();
     render();
   }
   function syncTarget() {
     const custom=T.fixed.some(k=>config[k]!==defaults[k]);
     el("policy-description").textContent=pickup()
-      ?"The network moves each jaw and decides when to close. Shaping begins with two secure grasps."
+      ?"The network drives both jaws. The shared opening narrows when both request closure."
       :occluded()?"Policy uses visible cable errors, the mask and gripper positions relative to the known target ends."
       :custom?"These FEM settings differ from the training rod. This run tests transfer to a new model."
       :"A neural policy learned gripper motion from full-view and masked demonstrations.";
@@ -386,6 +411,7 @@
     const preview=editing && changed();
     if(preview) drawRod(state.q,color,narrow?2:2.8,"6 5");
     else drawRod(state.q,color,narrow?3.6:4.6,"",true);
+    if(showForecast()) drawRod(item.forecast,"#8465ab",2.5,"1 5");
     if(occluded()) {
       const l=clamp(x(mask.center-mask.width/2),left,right);
       const r=clamp(x(mask.center+mask.width/2),left,right);
@@ -403,18 +429,28 @@
           const u=x(item.hands[2*i]),v=y(item.hands[2*i+1]);
           parts.push(line(u,v,a,b,"approach"));
           if(preview) parts.push(circle(u,v,5,"#fff","#6e8191",1.8));
+          else if(item.closure) {
+            const mx=x(item.closure.at[2*i]),my=y(item.closure.at[2*i+1]);
+            parts.push(line(mx,my,a,b,"miss"));
+            parts.push(`<path d="M${mx-5} ${my-5}l10 10m0 -10l-10 10" class="dl-cross"/>`);
+          }
         }
       }
     }
     if(preview) drawRod(target.q,colors.goal,narrow?3.6:4.6,"",true);
     else if(changed()) drawRod(target.q,colors.goal,2.25,"6 5");
-    if(showForecast()) drawRod(item.forecast,"#8465ab",2.5,"1 5");
     svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
     svg.innerHTML=parts.join("");
     const displayed=preview?target:state, u=displayedHands(item);
     handles.forEach((btn,i)=>{
       const xPos=u[2*i], yPos=u[2*i+1];
       btn.classList.toggle("dl-open",!preview && !item.held[i]);
+      btn.classList.toggle("dl-missed",!preview && !!item.closure && !item.held[i]);
+      if(pickup()) {
+        const half=2.5+10.5*item.gap/G.openWidth;
+        btn.querySelector(".dl-spread").setAttribute("d",
+          `M19 39v9L${32-half} 60v5 M45 39v9L${32+half} 60v5`);
+      }
       btn.style.left=x(xPos)+"px"; btn.style.top=y(yPos)+"px";
       btn.style.color=editing && changed()?colors.goal:color;
       btn.title=`${i?"B":"A"}  (${Math.round(xPos*1000)}, ${Math.round(yPos*1000)}) mm · Drag or use arrow keys`;
@@ -428,14 +464,16 @@
     if(occluded()) el("visible").textContent=`${item.visible} / 25 visible`;
   }
 
+  const showGap=()=>pickup() && el("trace").value==="gap";
   function drawChart() {
     const box=el("history"), width=box.clientWidth, height=box.clientHeight;
     if(!width || !height) return;
-    const left=35, right=width-19, top=10, bottom=height-23;
-    const x=f=>left+(right-left)*f, y=value=>bottom-(bottom-top)*value/chartMax;
+    const left=35, right=width-19, top=pickup()?21:10, bottom=height-23;
+    const aperture=showGap(),limit=aperture?30:chartMax,divisions=aperture?3:4;
+    const x=f=>left+(right-left)*f, y=value=>bottom-(bottom-top)*value/limit;
     const parts=[];
-    for(let j=0;j<=4;++j) {
-      const tick=chartMax*j/4, row=y(tick);
+    for(let j=0;j<=divisions;++j) {
+      const tick=limit*j/divisions, row=y(tick);
       parts.push(line(left,row,right,row,j?"grid":"zero"),label(left-9,row+4,+tick.toFixed(2),"end"));
     }
     const ticks=width<520?4:8;
@@ -443,27 +481,26 @@
       parts.push(label(x(j/ticks),bottom+18,j===0?"0":(j*total/ticks).toFixed(1)+(j===ticks?" s":"")));
     }
     if(pickup() && !activeDrag?.moved) {
-      const step=history.policy.findIndex(row=>row.held.every(Boolean));
-      if(step>0) {
-        const pos=x(step/count);
-        parts.push(line(pos,top,pos,bottom,"latch"));
-        if(pos+62<right) parts.push(label(pos+5,top+11,"Grasped","start"));
+      const last=history[method][count];
+      if(last.closure) {
+        const pos=x(last.closure.time/total);
+        parts.push(line(pos,top,pos,bottom,last.held.every(Boolean)?"latch":"miss"));
+        parts.push(label(pos,top-7,"Closure"));
       }
     }
     if(perturb>=0) parts.push(line(x(perturb/count),top,x(perturb/count),bottom,"impulse"));
     parts.push(line(x(frame/count),top-1,x(frame/count),bottom+2,"cursor"));
     if(!activeDrag?.moved) for(const k of entries) {
       const data=history[k];
-      if(data[0].blocked) continue;
-      const d=path(count,x,(_,i)=>y(data[i].rms));
+      const d=path(count,x,(_,i)=>y(aperture?1000*data[i].gap:data[i].rms));
       parts.push(`<path d="${d}" fill="none" stroke="${colors[k]}" stroke-width="${k===method?2.9:2.2}" stroke-linejoin="round" ${k==="mpc"?'stroke-dasharray="6 3"':k==="policy"?'stroke-dasharray="2 4" stroke-linecap="round"':""}/>`);
     }
     for(const k of entries) {
-      if(history[k][frame].blocked) continue;
       const r=k===method?4.3:3.2;
-      parts.push(circle(x(frame/count),y(currentRms(k)),r,colors[k],"white"));
+      parts.push(circle(x(frame/count),y(traceValue(k)),r,colors[k],"white"));
     }
     const svg=el("chart"), seek=el("seek");
+    svg.setAttribute("aria-label",aperture?"Jaw opening over time":"Full cable RMS position errors over time");
     svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
     svg.innerHTML=parts.join("");
     seek.style.left=(left-8)+"px"; seek.style.width=(right-left+16)+"px";
@@ -473,32 +510,45 @@
 
   // During editing only the initial shape error is known. The complete
   // closed-loop traces are recomputed when the pointer is released.
-  const currentRms=k=>history[k][frame].blocked?null:activeDrag?.rms ?? history[k][frame].rms;
+  const traceValue=k=>showGap()?1000*history[k][frame].gap:(activeDrag?.rms ?? history[k][frame].rms);
+  function updateClosures() {
+    for(const k of entries) {
+      const row=history[k][count],event=row.closure;
+      const cells=el("outcome-"+k).cells, seek=cells[1].querySelector("button");
+      seek.disabled=!event;
+      seek.textContent=event?fmt(event.time)+" s":"Open";
+      for(let side=0;side<2;side++) {
+        const cell=cells[side+2];
+        cell.textContent=event?fmt(1000*event.errors[side])+" mm":"—";
+        cell.className=event?(row.held[side]?"caught":"missed"):"";
+      }
+      cells[4].textContent=row.held.filter(Boolean).length+" / 2";
+    }
+  }
   function render() {
-    const item=history[method][frame],blocked=!!item.blocked;
-    const ready=!blocked && (pickup() || changed() || perturb>=0);
-    el("missing").hidden=!blocked;
-    if(blocked) el("reason").textContent=`${methods[method]} needs two grasps. This controller has no pickup action.`;
+    const item=history[method][frame];
+    const ready=pickup() || changed() || perturb>=0;
     if(pickup()) {
-      const stage=item.held.filter(Boolean).length;
-      el("stages").querySelectorAll("span").forEach((node,i)=>{
-        node.classList.toggle("active",i===stage && !blocked);
-        node.classList.toggle("done",i<stage);
-      });
+      const missed=!!item.closure && !item.held.every(Boolean);
+      el("phase").textContent=item.held.every(Boolean)?(changed()?"Shaping":"Grasped"):missed
+        ?item.held.some(Boolean)?"One end missed":"Both ends missed"
+        :item.gap<G.openWidth?"Closing":"Approaching";
+      el("phase").classList.toggle("missed",missed);
+      el("gap").textContent=(1000*item.gap).toFixed(1)+" mm";
     }
     const preview=editing && changed();
     host.classList.toggle("dl-preview",preview);
     el("current").textContent=editing?"Start":methods[method];
     el("goal-key").hidden=!changed();
     el("forecast-key").hidden=!showForecast();
-    el("time").textContent=blocked?"Grasp required":editing
+    el("time").textContent=editing
       ? (preview?"Target preview":pickup()?"Jaws open":"Drag A or B")
       : `Step ${frame}/${count}  ·  ${fmt(frame*DT)} s`;
     drawBeam();
     drawChart();
     for(const k of entries) {
-      const rms=currentRms(k);
-      el("rms-"+k).textContent=rms===null?"—":rms>0 && rms<.005?"<0.01":fmt(rms);
+      const value=traceValue(k);
+      el("rms-"+k).textContent=value>0 && value<.005?"<0.01":fmt(value);
     }
     el("run").disabled=!ready;
     el("step-once").disabled=!ready || frame===count;
@@ -512,27 +562,32 @@
     const description=el("feedback");
     description.hidden=scenario==="full";
     if(occluded()) {
-      description.textContent=el("encoders").checked
-        ?"All three methods now use both gripper positions. Interior points behind the mask remain hidden."
-        :method==="policy"
+      description.textContent=method==="policy"
         ?"The mask hides cable measurements. Policy also knows the gripper positions and target ends."
         :method==="mpc"
         ?"MPC predicts from prior moves and corrects only the visible points. The mask blocks camera measurements."
         :"Jacobian fits the visible point errors. Moving the mask changes which rows enter the solve.";
     } else if(pickup()) {
-      description.textContent=blocked?"The dash means no run is available. Only Policy can issue a close command here."
-        :preview?"The orange cable is your target. On Run, the jaws start at the small gray marks and approach the supported ends."
-        :item.held.every(Boolean)?"Both ends are secure. The supports have released the cable for shaping."
-        :item.held.some(Boolean)?"One end is secure. The supports stay in place until the second jaw closes."
-        :"The cable rests on two supports. Drag to set the goal or press Run to watch Policy pick it up.";
+      if(preview) description.textContent="The orange cable is the goal. On Run, the jaws start at the gray marks and move toward the supported ends.";
+      else if(item.held.every(Boolean)) description.textContent=changed()
+        ?"Both ends are secure. The supports have released the cable for shaping."
+        :"Both ends are secure. Drag a gripper to set a different target shape.";
+      else if(item.closure) {
+        const misses=["A","B"].flatMap((name,i)=>item.held[i]?[]:[name+" by "+fmt(1000*item.closure.errors[i])+" mm"]);
+        description.textContent=`At ${fmt(item.closure.time)} s the jaws closed off center (${misses.join(", ")}). A cross marks each miss. The supports still hold the cable.`;
+      } else description.textContent=method==="policy"
+        ?"Policy moves toward the supported ends and waits for both close requests."
+        :`${methods[method]} moves toward the two ends while reducing the shared jaw opening.`;
     }
     let note="Drag to seek. Select a legend entry to switch controllers.";
     if(occluded()) note="RMS uses all 25 points, including those behind the mask.";
-    if(pickup()) note="The shape error stays constant until both ends are held.";
-    if(!ready && !blocked) note="Move a gripper to set a goal and compare the three controllers.";
+    if(pickup()) note=showGap()
+      ?"All three methods share a 35 mm/s limit. Contact is tested at 10 mm."
+      :"The shape error stays constant until both ends are held.";
+    if(!ready) note="Move a gripper to set a goal and compare the three controllers.";
     if(activeDrag?.moved) note="Release to recompute the simulation.";
     if(perturb>=0) note=`Horizontal impulse at ${fmt(perturb*DT)} s. Restart clears it.`;
-    if(frame===count) note="Drag back along the chart to add a disturbance or replay from the start.";
+    if(frame===count) note="Drag back along the chart to inspect the motion or replay from the start.";
     el("note").textContent=note;
   }
 
@@ -542,6 +597,7 @@
     host.querySelectorAll("[data-method]").forEach(btn=>btn.setAttribute("aria-pressed",btn.dataset.method===method));
     for(const k of entries) el(k).hidden=k!==method;
     el("prediction-label").hidden=method!=="mpc" || pickup();
+    if(pickup()) for(const k of entries) el("outcome-"+k).classList.toggle("selected",k===method);
   }
   function syncParameter(key) {
     const range=el(key), [,min,max,,,digits]=parameters[key];
@@ -580,6 +636,7 @@
     schedule();
   }
   function editGrip(side,x,y) {
+    if(!changed()) el("trace").value="error";
     pose=setGrip(pose,side,Math.round(x*1000)/1000,Math.round(y*1000)/1000);
     if(!activeDrag) { reset(); return; }
     activeDrag.moved=true;
@@ -604,7 +661,11 @@
     el("seek").max=count;
     host.querySelectorAll("[data-scenario]").forEach(btn=>btn.setAttribute("aria-pressed",btn.dataset.scenario===scenario));
     el("occlusion").hidden=!occluded();
-    el("encoder-option").hidden=!occluded();
+    el("gap-control").hidden=!pickup();
+    el("pickup-results").hidden=!pickup();
+    el("rms-title").hidden=pickup();
+    el("trace").hidden=!pickup();
+    el("trace").value=changed()?"error":"gap";
     el("pickup").hidden=!pickup();
     el("material").hidden=scenario!=="full";
     el("locked").hidden=scenario==="full";
@@ -621,7 +682,6 @@
       pause();frame=0;perturb=-1;
       scenario=btn.dataset.scenario;
       editing=!pickup();
-      method=scenario==="full"?"jacobian":"policy";
       syncScenario();
       if(renderJob) cancelAnimationFrame(renderJob);
       simulate();
@@ -639,16 +699,18 @@
         maskTimer=setTimeout(schedule,80);
       });
     }
-    el("encoders").addEventListener("change",schedule);
     el("open-start").addEventListener("click",()=>{
       const startX=()=>.075+Math.random()*.15, startY=()=>.065+Math.random()*.055;
       open=Float64Array.of(-startX(),startY(),startX(),startY());
       reset();editing=false;
     });
-    el("switch-policy").addEventListener("click",()=>{
-      method="policy";
-      syncMethod(); render();
-    });
+    host.querySelectorAll("[data-closure]").forEach(button=>button.addEventListener("click",()=>{
+      pause();editing=false; method=button.dataset.closure;
+      frame=history[method].findIndex(row=>row.closure);
+      syncMethod();render();
+      el("pickup").scrollIntoView({block:"start"});
+    }));
+    el("trace").addEventListener("change",render);
     el("run").addEventListener("click",()=>{
       editing=false;
       if(playing) pause();
@@ -673,10 +735,10 @@
     });
     el("defaults").addEventListener("click",()=>{
       Object.assign(config,defaults);
-      method=scenario==="full"?"jacobian":"policy";
+      method="jacobian";
+      el("trace").value="gap";
       pose=Float64Array.from(HOME); open=Float64Array.from(P.openStart);
       Object.assign(mask,P.defaultMask);
-      el("encoders").checked=false;
       syncMask();
       el("speed").value=".25"; el("preset").value="standard";
       el("prediction").checked=true;
@@ -684,13 +746,11 @@
     });
     host.querySelectorAll("[data-method]").forEach(btn=>btn.addEventListener("click",()=>{
       method=btn.dataset.method;
-      if(pickup() && method!=="policy") {
-        pause(); frame=0; editing=false;
-      }
       syncMethod(); render();
     }));
     el("prediction").addEventListener("change",()=>{syncMethod(); render();});
     el("clear").addEventListener("click",()=>{
+      el("trace").value="gap";
       pose=Float64Array.from(HOME);
       reset();
     });

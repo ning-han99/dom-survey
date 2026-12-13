@@ -2,28 +2,44 @@
   "seed": 290170,
   "trials": 150,
   "thresholdMm": 2,
-  "full": {
-    "seconds": 3.2,
+  "pickup": {
+    "seconds": 4.8,
+    "closingSpeedMmPerSec": 35,
     "jacobian": {
-      "meanMm": 0.00093889,
-      "medianMm": 0.000008242,
-      "p95Mm": 0.0047283,
-      "worstMm": 0.035314,
-      "within2mm": 150
+      "meanMm": 84.132,
+      "medianMm": 81.485,
+      "p95Mm": 166.03,
+      "worstMm": 258.63,
+      "within2mm": 7,
+      "capturedBoth": 7,
+      "capturedOne": 58,
+      "capturedNeither": 85,
+      "shapedAfterPickup": 7,
+      "meanCaptureSec": 0.57143
     },
     "mpc": {
-      "meanMm": 0.0000010758,
-      "medianMm": 1.4355e-7,
-      "p95Mm": 0.000002217,
-      "worstMm": 0.000062945,
-      "within2mm": 150
+      "meanMm": 45.703,
+      "medianMm": 11.681,
+      "p95Mm": 146.17,
+      "worstMm": 199.86,
+      "within2mm": 75,
+      "capturedBoth": 75,
+      "capturedOne": 62,
+      "capturedNeither": 13,
+      "shapedAfterPickup": 75,
+      "meanCaptureSec": 0.57143
     },
     "policy": {
-      "meanMm": 0.0006433,
-      "medianMm": 0.000010076,
-      "p95Mm": 0.0017088,
-      "worstMm": 0.027645,
-      "within2mm": 150
+      "meanMm": 0.000081171,
+      "medianMm": 0.0000011957,
+      "p95Mm": 0.00022474,
+      "worstMm": 0.0030135,
+      "within2mm": 150,
+      "capturedBoth": 150,
+      "capturedOne": 0,
+      "capturedNeither": 0,
+      "shapedAfterPickup": 150,
+      "meanCaptureSec": 1.1997
     }
   },
   "occluded": {
@@ -50,33 +66,28 @@
       "within2mm": 150
     }
   },
-  "occludedWithEncoders": {
+  "full": {
     "seconds": 3.2,
     "jacobian": {
-      "meanMm": 0.0011702,
-      "medianMm": 0.000056016,
-      "p95Mm": 0.0051065,
-      "worstMm": 0.035739,
+      "meanMm": 0.00093889,
+      "medianMm": 0.000008242,
+      "p95Mm": 0.0047283,
+      "worstMm": 0.035314,
       "within2mm": 150
     },
     "mpc": {
-      "meanMm": 0.0000018782,
-      "medianMm": 2.4315e-7,
-      "p95Mm": 0.0000029874,
-      "worstMm": 0.000084173,
-      "within2mm": 150
-    }
-  },
-  "pickup": {
-    "seconds": 4.8,
-    "policy": {
-      "meanMm": 0.000003402,
-      "medianMm": 3.8221e-7,
-      "p95Mm": 0.000010988,
-      "worstMm": 0.00010764,
+      "meanMm": 0.0000010758,
+      "medianMm": 1.4355e-7,
+      "p95Mm": 0.000002217,
+      "worstMm": 0.000062945,
       "within2mm": 150
     },
-    "capturedBoth": 150,
-    "meanCaptureSec": 0.66773
+    "policy": {
+      "meanMm": 0.0006433,
+      "medianMm": 0.000010076,
+      "p95Mm": 0.0017088,
+      "worstMm": 0.027645,
+      "within2mm": 150
+    }
   }
 }

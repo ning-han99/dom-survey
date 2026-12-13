@@ -30,7 +30,7 @@ The fixed FEM model uses a 500 mm rod with 18 elements, a 10 mm diameter, a Youn
 
 The split is by episode, with independent random seeds. Training uses 1,400 episodes and 143,684 single-jaw examples. Validation uses 160 episodes and 16,568 examples. Each split has one row per gripper per sampled step, ordered A then B. The offset arrays index the first row of each episode and end with the total row count. Shaping steps are subsampled after step 32.
 
-Half the episodes start with open grippers. Two supports hold the cable until both jaws close. A scripted teacher approaches each end and commands closure within 1.8 mm. The simulated latch requires a close command, a distance of at most 2.5 mm and the ability to reach the tip in one step. Each captured jaw stays closed. There is no grasp search, sliding or contact-force simulation.
+Half the episodes start with open grippers. A scripted teacher approaches the tips and commands closure when each jaw is within 1.8 mm. The training demonstrations use ideal independent latches. The deployed network retains these weights and sends both decisions to the shared, rate-limited actuator described below.
 
 A full-view Jacobian teacher supplies shaping actions. Three quarters of the shaping episodes mask camera measurements in a vertical strip for the student. The generator varies target poses, opening positions, strip center and width. Some trajectories start away from the standard equilibrium or include a horizontal disturbance. The training script selects the checkpoint with the lowest combined validation loss. See [training.json](training.json) for the seeds, row counts, settings and validation scores.
 
@@ -49,17 +49,30 @@ The MLP has 18 inputs, two ReLU layers of 32 and 24 units and three outputs. Bot
 
 [features()](../dlo-policy.js) scales and clips the inputs and excludes masked samples before averaging. A segment with no measurements has zero residual and zero visibility. The desired equilibrium, including both target ends, is always known. The network predicts two displacements and a close logit. Adam minimizes motion MSE plus 0.04 times the binary cross entropy of the close decision. At deployment, shaping subtracts the network output for zero error with the same visibility to remove steady bias. All methods use the same motion bounds.
 
+## Testing without pre-grasps
+
+[The pickup model](../dlo-pickup.js) adds one shared opening to the four planar motion inputs. The gap starts at 30 mm. Its speed limit is fixed at 35 mm/s for all three methods, or 1.4 mm per 40 ms interval. Each gripper starts at a different position above its assigned tip. The cable rests on two supports.
+
+- Jacobian applies damped least squares to the five position errors with an identity Jacobian for the freely moving grippers. The gain is the feedback gain divided by one plus the squared damping.
+- MPC minimizes the sum of squared position errors and a quadratic motion penalty with the selected horizon and terminal weight. The five independent integrator axes use a backward Riccati recursion and rate limits. The controller applies the first move and replans.
+- Policy predicts a planar displacement and a close decision for each gripper. The shared opening starts to narrow when both decisions request closure.
+
+Both classical controllers aim for aligned gripper centers and zero opening simultaneously. They can close before reaching the cable. The simulation interpolates the centers when the gap crosses the 10 mm cable diameter. A jaw captures its assigned end within 2.5 mm if seating it is possible within the translation limit. One captured end stops the linked jaws at 10 mm. A closed jaw cannot capture an end by moving over it later. There is no automatic retry. Only two secure contacts release the supports and activate the shape controller. This simplified contact model omits friction and impact forces.
+
 ## Reading the results
 
-[evaluation.json](evaluation.json) reports final RMS point error in millimetres and the number of trials within 2 mm. The same 150 new target poses are used in every condition. Each trial samples a strip center between −150 and 150 mm, a width between 60 and 300 mm and a pair of open gripper positions. The evaluation uses default settings without an additional disturbance. The pre-grasped runs last 3.2 seconds. The pickup runs allow 4.8 seconds.
+[evaluation.json](evaluation.json) reports full-shape RMS point error in millimetres. The same 150 new target poses are used in every condition. The camera strip center ranges from −150 to 150 mm and its width ranges from 60 to 300 mm. Initial gripper positions vary across pickup trials. Both grippers start above the two supported ends. All methods see the same start within a trial. The runs use default controller settings with no extra disturbance.
+
+Counts below require a final RMS error at or below 2 mm over all 25 cable points. The pickup row also requires both grasps.
 
 | Test | Jacobian | MPC | Policy |
 | --- | ---: | ---: | ---: |
-| Full view | 150 | 150 | 150 |
-| Occlusion | 92 | 96 | 150 |
-| Occlusion with encoder feedback for all | 150 | 150 | 150 |
-| No pre-grasp | — | — | 150 |
+| Full view, 3.2 s | 150 | 150 | 150 |
+| Occlusion, 3.2 s | 92 | 96 | 150 |
+| No pre-grasp, 4.8 s | 7 | 75 | 150 |
 
-The camera visibility mask affects all controllers. By default Jacobian fits the visible shape errors and MPC uses visible rows of a model-based rollout with output correction. Policy also has the target-relative encoder signal. Enabling encoder feedback adds held endpoints to the two baselines whenever the camera cannot see them. This control experiment shows how strongly the available feedback affects the comparison. Policy is unchanged across the two masked conditions.
+In the pickup trials, Jacobian caught one end 58 times and missed both 85 times. MPC caught one end 62 times and missed both 13 times. Policy captured both ends in every trial. These results depend on the simultaneous closing objective, initial offsets, actuator limit and contact rule. They do not establish a general ranking of the three methods.
 
-The two shape controllers require established contacts, so no pickup score is assigned to them. Policy grasped both supported ends in all 150 pickup tests. These are simulation results under ideal encoders, known target ends and simplified contacts. Performance on other materials, occlusions of ungrasped ends and real hardware remains untested.
+In the occlusion trials, hidden measurements, including the endpoints, are excluded from the Jacobian and MPC feedback. Jacobian propagates its commanded gripper pose. MPC predicts from the known start and its own past commands. Only the visible landmarks supply shape errors. The learned policy also has target-relative gripper positions. The evaluator uses the complete cable to score each trace, including the part behind the mask.
+
+These experiments use one simulated rod, known goals and ideal actuators. Performance on hardware and with hidden ungrasped tips remains untested.

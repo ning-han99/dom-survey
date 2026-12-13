@@ -1,10 +1,9 @@
-/* The plant is shared by all three methods. Only the evaluator and renderer
- * see the full shape in partial view. */
+/* All methods use the same plant, camera and pickup mechanics. */
 ((root,make)=>{
   if(typeof module==="object" && module.exports) module.exports=make(
-    require("./dlo-engine.js"),require("./dlo-policy.js"),require("./dlo-weights.js"));
-  else root.DLOTrials=make(root.DLO,root.DLOPolicy,root.DLOWeights);
-})(globalThis,(D,P,weights)=>{
+    require("./dlo-engine.js"),require("./dlo-policy.js"),require("./dlo-pickup.js"),require("./dlo-weights.js"));
+  else root.DLOTrials=make(root.DLO,root.DLOPolicy,root.DLOPickup,root.DLOWeights);
+})(globalThis,(D,P,G,weights)=>{
   "use strict";
   const methods=["jacobian","mpc","policy"];
   const fixed=["modulus","diameter","density","drag","elements","gravity"];
@@ -15,60 +14,49 @@
     return p;
   }
 
-  // The rod ends coincide with held jaws. Optional encoder fusion supplies
-  // just those two positions without recovering any hidden interior point.
-  function withEncoders(camera,hands) {
-    const visible=camera.visible.slice(),points=camera.points.slice();
-    const last=visible.length-1;
-    visible[0]=visible[last]=1;
-    points.set(hands.subarray(0,2),0);
-    points.set(hands.subarray(2),last*2);
-    return {points,visible,count:visible.reduce((a,b)=>a+b,0)};
-  }
-
   function run({scenario="full",config={},pose=D.HOME,mask=P.defaultMask,open=P.openStart,
-                perturb=-1,encoders=false}={},keys=methods) {
+                perturb=-1}={},keys=methods) {
     const p=settings(scenario,config),model=D.beam(p),start=model.initial(),target=model.equilibrium(pose);
     const goal=model.observe(target),count=frames(scenario),partial=scenario==="occluded";
-    const pickup=scenario==="pickup", history={};
+    const pickup=scenario==="pickup",history={};
     const noMotion=pose.every((v,j)=>Math.abs(v-D.HOME[j])<1e-9) && perturb<0;
     let peak=0;
     for(const key of keys) {
       const trace=history[key]=[];
-      let state=start, estimate=start;
-      let held=[!pickup,!pickup],hands=pickup?Float64Array.from(open):start.u;
-      // No prescribed contacts means the shape-only baselines do not have a
-      // control input. Return an explicit unavailable result, never a score.
-      if(pickup && key!=="policy") {
-        history[key]=Array(count+1).fill({state,hands,held,blocked:true,rms:null,visible:25});
-        continue;
-      }
+      let state=start,held=[!pickup,!pickup],hands=pickup?Float64Array.from(open):start.u;
+      let gap=pickup?G.openWidth:p.diameter/1000,closure=null;
+      // In partial view, derive the Jacobian configuration and MPC state
+      // from the known start and past commands, never hidden plant readings.
+      let commanded=Float64Array.from(D.HOME);
+      let estimate=partial && key==="mpc"?model.initial():null;
       if(noMotion && !pickup) {
         const visible=partial?P.measure(goal,mask).count:25;
-        history[key]=Array(count+1).fill({state,hands,held,visible,rms:0,forecast:key==="mpc"?goal:null});
+        history[key]=Array(count+1).fill({state,hands,held,gap,visible,rms:0,forecast:key==="mpc"?goal:null});
         continue;
       }
       for(let i=0;i<=count;++i) {
         const attached=held[0] && held[1];
         if(i===perturb && attached) state=model.pluck(state);
         const camera=P.measure(model.observe(state),partial?mask:null);
-        const row={state,hands,held,visible:camera.count,rms:1000*model.rms(state,goal)};
+        const row={state,hands,held,gap,closure,visible:camera.count,rms:1000*model.rms(state,goal)};
         trace.push(row);
         peak=Math.max(peak,row.rms);
-        if(i===count && key!=="mpc") break;
-        const view=partial && encoders && key!=="policy"?withEncoders(camera,hands):camera;
+        if(i===count && (key!=="mpc" || !attached)) break;
+        if(!attached) {
+          const delta=key==="policy"
+            ? G.policyCommand(P.action(weights,camera,goal,hands,held,p.step),gap)
+            : G.command(key,camera,hands,gap,p);
+          ({hands,held,gap,closure}=G.advance(row,delta,start.u,p,i));
+          continue;
+        }
         let du;
         if(key==="policy") {
-          const command=P.action(weights,view,goal,hands,held,p.step);
-          if(!attached) {
-            ({hands,held}=P.approach(hands,held,command,start.u,p.step));
-            continue;
-          }
-          du=command.du;
+          du=P.action(weights,camera,goal,hands,held,p.step).du;
         } else if(key==="jacobian") {
-          du=model.jacobian({u:hands},goal,p,view);
+          du=model.jacobian({u:partial?commanded:hands},goal,p,camera);
+          if(partial) commanded=commanded.map((v,j)=>v+du[j]);
         } else {
-          const plan=model.mpc(partial?estimate:state,goal,p,partial?view:null);
+          const plan=model.mpc(partial?estimate:state,goal,p,partial?camera:null);
           row.forecast=plan.forecast;
           du=plan.du;
           if(partial) estimate=model.advance(estimate,du);
@@ -81,5 +69,5 @@
     }
     return {model,target,history,peak};
   }
-  return {methods,frames,settings,run,fixed,withEncoders};
+  return {methods,frames,settings,run,fixed};
 });

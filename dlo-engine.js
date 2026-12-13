@@ -239,9 +239,11 @@
     }
 
     function jacobian(state,goal,tuning=p,view=null) {
-      // The static sensitivity only needs proprioception. Hidden landmarks
+      // Use the commanded grip configuration for the sensitivity. Hidden landmarks
       // provide neither an error nor a row in the least-squares system.
-      const error=(view?.points ?? observe(state)).map((y,i)=>goal[i]-y);
+      const error=vec(2*samples),points=view?view.points:observe(state);
+      for(let j=0;j<error.length;++j)
+        if(!view || view.visible[j>>1]) error[j]=goal[j]-points[j];
       equilibrium(state.u);
       const J=boundary.map((_,j)=>{
         const q=vec(size);
@@ -260,7 +262,7 @@
     function mpc(state,goal,tuning=p,view=null) {
       // In partial view, state is a model copy propagated from known inputs.
       // Correct its predictions by the currently visible output residuals.
-      const offset=view ? observe(state).map((v,i)=>view.points[i]-v) : null;
+      const offset=view ? observe(state).map((v,i)=>view.visible[i>>1]?view.points[i]-v:0) : null;
       const {horizon:Horizon,effort,terminal,step}=tuning;
       const m=Horizon*4, Q=mat(m,m), gradient=vec(m), row=vec(m);
       const dq=mat(m,size), dv=mat(m,size), change=vec(size);

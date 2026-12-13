@@ -45,7 +45,10 @@ function collect(name,n,initialSeed) {
         const du=hands.map((v,i)=>clamp((D.HOME[i]-v)*gain,-.005,.005));
         const close=[0,2].map(i=>Math.hypot(hands[i]-D.HOME[i],hands[i+1]-D.HOME[i+1])<=.0018);
         record("open",view,goal,hands,held,du,close);
-        ({hands,held}=P.approach(hands,held,{du,close}));
+        // Preserve the original ideal, independent closure labels. The
+        // deployment actuator applies the pair of decisions at finite speed.
+        hands=hands.map((v,i)=>close[i>>1]?D.HOME[i]:v+du[i]);
+        held=close;
       }
     }
     if(trial%5===1) state=b.equilibrium(target());
