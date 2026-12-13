@@ -343,7 +343,7 @@
   const tableNotes = {
     1: "Full means dedicated analysis across sections. Partial covers a narrower treatment. None indicates a topic outside the survey’s stated scope or publication period.",
     2: "Feedback can reveal how far a fold is from its target or whether the robot has picked up the right layer.",
-    3: "Each row pairs a change in the task with an experiment that can distinguish the two objectives.",
+    3: "Each row compares shape control and task policies on the same problem. In folding, a small alignment error can tell the robot when to release the towel. The fold still has to hold on the stack.",
     4: "short-sleeved shirts had higher mean coverage after unfolding, yet fewer trials ended in a successful fold. Each group included ten unseen garments with ten trials per garment.",
     5: "The last column describes how each representation can lose information during folding or knotting.",
     6: "Compare all five starting conditions across the three approaches.",
