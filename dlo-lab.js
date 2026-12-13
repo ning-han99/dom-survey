@@ -5,10 +5,10 @@
   let zh=new URLSearchParams(location.search).get("lang")==="zh";
   const t=(en,cn)=>zh ? cn : en;
   const el=id=>document.getElementById("dl-"+id);
-  const {defaults,beam,DT,SPAN,clamp,reference,targetCurve}=window.DLO;
+  const {defaults,beam,DT,SPAN,clamp,arcLength,reference,targetCurve}=window.DLO;
   const count=60, total=count*DT;
   const config={...defaults};
-  let model, method="jacobian", shape="arch", frame=0, perturb=-1, playing=false;
+  let model, method="jacobian", shape="valley", frame=0, perturb=-1, playing=false;
   let offsets=[0,0,0,0], target, history, activeDrag, renderJob=0, playback=0, previousTime=0, elapsed=0;
   const colors={jacobian:"#377eaf",mpc:"#208a75",goal:"#cb7645"};
   const entries=["jacobian","mpc"];
@@ -27,9 +27,9 @@
   function buildView() {
     methods={jacobian:t("Jacobian","雅可比"),mpc:"MPC"};
     const targets={
+      valley:[t("U-bend","U 形"),"M1 3Q12 22 23 3"],
       arch:[t("Arch","拱形"),"M1 13Q12 -6 23 13"],
       s:[t("S-bend","S 形"),"M1 5C9 -8 15 25 23 11"],
-      valley:[t("Valley","U 形"),"M1 3Q12 22 23 3"],
       tilt:[t("Tilt","斜线"),"M1 13 23 3"],
       wave:[t("Wave","波形"),"M1 9Q5 -3 9 9T17 9T23 9"]
     };
@@ -63,9 +63,20 @@
           </div>
           <h2 id="dl-title">${t("DLO shape control","DLO 形状控制")}</h2>
         </div>
-        <p>${t("Drag the orange points to set a target for the cable. Starting from the same curve, how quickly do Jacobian feedback and MPC reduce the shape error?","上下拖动橙色圆点，设定线缆的目标形状。在相同的初始条件下，对比雅可比控制和模型预测控制（MPC）的收敛过程。")}</p>
+        <p>${t("Compare a U-bend and an arch with the same endpoints. Drag the orange points to edit the target. Can the grippers hold that shape under gravity?","比较端点相同的 U 形和拱形，也可以拖动橙色圆点改变目标。在重力作用下，夹爪能让线缆稳定地保持这个形状吗？")}</p>
       </div>
       <div class="dl-layout">
+        <div class="dl-panel dl-boundary">
+          <div class="dl-heading">
+            <h3>${t("End conditions","端部约束")}</h3>
+            <label><input type="checkbox" id="dl-gravity" checked>${t("Gravity","重力")}</label>
+          </div>
+          <div class="dl-grips" role="group" aria-label="${t("End conditions","端部约束")}">
+            <button type="button" data-grip="pinned">${t("Free rotation","自由转动")}</button>
+            <button type="button" data-grip="moments">${t("End moments","施加弯矩")}</button>
+          </div>
+          <p id="dl-constraint"></p>
+        </div>
         <div class="dl-work">
           <div class="dl-panel dl-bench">
             <div class="dl-targets" role="group" aria-label="${t("Target shape","目标形状")}">
@@ -77,19 +88,26 @@
               <div class="dl-legend">
                 <span><i class="dl-key live"></i><span id="dl-current"></span></span>
                 <span><i class="dl-key target"></i><span id="dl-goal-name"></span></span>
+                <span><i class="dl-key chord"></i>${t("End chord","两端连线")}</span>
                 <span id="dl-forecast-key" hidden><i class="dl-key future"></i>${t("Prediction","预测")}</span>
                 <span id="dl-time"></span>
               </div>
               <div id="dl-viewport">
-                <svg id="dl-scene" role="img" aria-label="${t("Planar beam with two clamps, finite element nodes and target curve, in millimetres","平面梁、端部夹爪、有限元节点与目标曲线，单位为毫米")}"></svg>
+                <svg id="dl-scene" role="img" aria-label="${t("Beam, grippers, end chord and target curve in millimetres","平面梁、夹爪、两端连线和目标曲线，单位为毫米")}"></svg>
                 ${[0,1,2,3].map(i=>`<button type="button" role="slider" class="dl-point" data-handle="${i}" aria-label="${t("Target height","目标高度")} ${i+1} (mm)" aria-orientation="vertical" aria-valuemin="-70" aria-valuemax="70" title="${t("Drag vertically or use arrow keys","可上下拖动或按方向键")}"><span></span></button>`).join("")}
               </div>
             </div>
+            <dl class="dl-stats">
+              <div><dt>${t("Midpoint vs. chord","中点相对两端连线")}</dt><dd id="dl-midpoint"></dd></div>
+              <div><dt>${t("Arc length","实际弧长")}</dt><dd id="dl-length"></dd></div>
+              <div><dt>${t("Axial force","轴向力")}</dt><dd id="dl-force"></dd></div>
+              <div><dt>${t("Moments · left / right","端弯矩 · 左 / 右")}</dt><dd id="dl-moments"></dd></div>
+            </dl>
             <div class="dl-toolbar">
               <button type="button" id="dl-run"></button>
               <button type="button" id="dl-step-once">${icon("step")}${t("Step","单步")}</button>
               <button type="button" id="dl-reset">${icon("reset")}${t("Reset","重置")}</button>
-              <button type="button" id="dl-pluck" title="${t("Lift and release the midpoint by 22 mm in both runs","两组仿真均将中点抬高 22 mm 后释放")}">${icon("perturb")}${t("Pluck","扰动")}</button>
+              <button type="button" id="dl-pluck" title="${t("Apply the same upward velocity impulse to both runs","对两组仿真施加相同的向上速度扰动")}">${icon("perturb")}${t("Pluck","扰动")}</button>
               <select id="dl-speed" aria-label="${t("Playback speed","播放速度")}">
                 <option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1">1×</option>
               </select>
@@ -120,7 +138,7 @@
             <div id="dl-mpc" hidden>${slider("horizon")}${slider("effort")}${slider("terminal")}</div>
             ${slider("step")}
             <div class="dl-switch-line">
-              <span>${t("Move limit applies to both","两种控制器共用位移上限")}</span>
+              <span id="dl-rate"></span>
               <label id="dl-prediction-label" hidden><input type="checkbox" id="dl-prediction" checked>${t("Show prediction","显示预测")}</label>
             </div>
           </div>
@@ -138,7 +156,7 @@
               <label for="dl-elements">${t("Elements","单元数量")}
                 <select id="dl-elements">${[6,9,12,15,18,24].map(n=>`<option>${n}</option>`).join("")}</select>
               </label>
-              <label><input type="checkbox" id="dl-gravity" checked>${t("Gravity","重力")}</label>
+              <span>${t("Rest length","原长")} 500 mm</span>
             </div>
             <details class="dl-more"><summary>${t("Density & beam properties","密度与梁属性")}</summary>
               ${slider("density")}<p id="dl-rigidity"></p></details>
@@ -146,29 +164,29 @@
         </div>
       </div>
       <p class="dl-bridge">${t(
-        'Compare <strong>Arch</strong> and <strong>Wave</strong>. With both ends held, the grippers cannot reproduce every bend in the wave. A <a href="#table-2">task policy</a> could choose a different grasp or an intermediate target. <a href="#tasks">Explore how the grasp changes the task</a>.',
-        '依次试试<strong>拱形</strong>和<strong>波形</strong>。只夹持线缆两端时，两个夹爪无法复现波形的全部弯曲。<a href="#table-2">高层任务策略</a>可以选择新的抓取位置或中间目标。<a href="#tasks">继续了解抓取条件如何影响任务决策</a>。'
+        'Try the <strong>Arch</strong> with gravity on. Let the motion settle, then switch between free rotation and applied moments. If the grippers cannot maintain a target, a <a href="#table-2">task policy</a> could change the grasp or add a support. <a href="#tasks">Explore how grasp conditions affect the task</a>.',
+        '保持重力开启，选择<strong>拱形</strong>。等运动稳定后，切换两种端部约束，观察中点相对两端连线的高度。如果现有夹持方式无法维持目标形状，<a href="#table-2">高层任务策略</a>可以考虑换抓或增加支撑。<a href="#tasks">了解抓取条件如何影响任务决策</a>。'
       )}</p>
       <details class="dl-theory">
         <summary>${t("How the simulation works","仿真方法与简化假设")}</summary>
         <div>
           <section><h3>${t("Planar DLO","平面 DLO 模型")}</h3>
-            <p>${t("A deformable linear object (DLO) is represented by a 500 mm Euler–Bernoulli beam with a circular section and small transverse deflections. Each node has height and slope. Cubic Hermite elements give consistent stiffness and mass matrices. Gravity is 9.81 m/s² when enabled.","用一根跨度为 500 mm、圆截面的欧拉–伯努利梁表示线状可变形物体（DLO），仅考虑平面内的小挠度弯曲。每个节点具有高度和斜率两个自由度。使用三次 Hermite 单元组装刚度矩阵和一致质量矩阵，可开启 9.81 m/s² 的重力。")}</p>
-            <p class="dl-eq">Mÿ + γMẏ + Ky = f &nbsp; · &nbsp; EI = Eπd⁴ / 64</p>
-            <p>${t("The simulation uses four 10 ms backward Euler steps per control update. A real cord can also stretch, twist, buckle or touch itself. The demo omits those effects and becomes less reliable at large slopes.","每次控制更新包含四个 10 ms 的后向欧拉积分步。模型忽略拉伸、扭转、屈曲和自接触，大斜率下近似精度有限。")}</p>
+            <p>${t("An initially straight elastic rod has a rest length and horizontal span of 500 mm. The cross-section is circular. Cubic Hermite beam elements describe bending. With the ends fixed horizontally, deflection stretches the centreline and generates axial tension T.","用自然状态平直的弹性细杆模拟线缆，原长和水平跨度均为 500 mm，截面为圆形。三次 Hermite 梁单元描述弯曲。两端的水平位置固定，弯曲使中线伸长，从而产生轴向拉力 T。")}</p>
+            <p class="dl-eq">T ≈ (EA / 2L) ∫₀ᴸ (∂y/∂x)² dx</p>
+            <p>${t("The model uses von Kármán strain with axial equilibrium, 9.81 m/s² gravity when enabled and mass-proportional damping. The displayed length follows the drawn curve. This moderate-slope model omits axial inertia, slack, twisting and contact. The axes are scaled separately.","模型采用冯·卡门应变近似、轴向静力平衡和质量比例阻尼。开启重力时加速度为 9.81 m/s²。显示的弧长由实际曲线积分得到。模型适用于中等斜率，忽略轴向惯性、松弛、扭转和接触。横纵轴分别缩放。")}</p>
           </section>
-          <section><h3>${t("Shape feedback","形状反馈")}</h3>
-            <p>${t("Both clamps adjust height and slope at fixed horizontal positions. The command uses the four coordinates below. Heights are limited to ±55 mm and scaled slopes to ±45 mm. The move limit bounds the change of each coordinate per 40 ms update.","夹爪的水平位置固定，调节两端的高度和斜率。以下四项为控制坐标。高度限于 ±55 mm，缩放后的斜率限于 ±45 mm。单步上限限制每个坐标在 40 ms 内的变化。")}</p>
-            <p class="dl-eq">u = (y₀, Lθ₀/6, y₁, Lθ₁/6)</p>
-            <p>${t("The Jacobian is the static sensitivity of 25 sampled heights to these coordinates. Damped least squares (DLS) fits a corrective move to the measured errors. Gain scales the move and damping regularizes the inverse.","雅可比矩阵由 25 个采样点的静态高度对夹爪控制坐标的灵敏度构成。阻尼最小二乘法根据误差计算修正量，反馈增益调节校正幅度，伪逆阻尼抑制病态方向。")}</p>
+          <section><h3>${t("What the grippers control","夹爪能控制什么")}</h3>
+            <p>${t("Both grippers move vertically within ±55 mm. With free rotation they transmit no moment. Under self-weight the rod settles below the line joining its ends. With moment control, each gripper can also apply up to ±45 mN·m. End slopes follow from the force balance in both modes.","夹爪在 ±55 mm 范围内上下移动。端部自由转动时，夹爪不传递弯矩，仅受自重的杆静止后会下垂。开启弯矩控制时，每端还可施加 ±45 mN·m 以内的弯矩。两种模式下，端部斜率均由力学方程求得。")}</p>
+            <p>${t("The orange line is a request. The U-bend and arch are mirror targets with equal arc lengths. A positive midpoint offset means the rod is above its actual end chord. Inertia can briefly lift the midpoint even without end moments. Positive moments act counterclockwise.","橙色虚线代表期望形状。U 形和拱形互为镜像，目标弧长相等。中点偏移为正表示中点高于实际两端连线。没有端弯矩时，惯性也可能使中点短暂越过连线。弯矩以逆时针方向为正。")}</p>
           </section>
-          <section><h3>${t("Predictive control","模型预测控制")}</h3>
-            <p>${t("MPC predicts the dynamic response over the chosen horizon. Bounded coordinate descent approximately minimizes the predicted mean squared errors plus a penalty on squared moves. The last error is multiplied by the terminal weight. Only the first move is applied. The dotted curve is the final shape of the current plan.","MPC 在所选时域内预测动态响应，用有界坐标下降法近似求解二次优化问题，目标为预测均方误差与动作平方代价之和。最后一步的误差乘以终端权重，每次仅执行第一步。点线为本轮规划末尾的预测形状。")}</p>
-            <p>${t("The chart simulates both loops for 2.4 seconds with identical conditions. Tuning recomputes both runs at the selected time. Preset targets stay fixed when the material changes. The wave includes bends the clamps cannot fully reproduce. Pluck adds one 22 mm midpoint lift at the cursor. Reset clears it but keeps the settings.","误差图在相同条件下分别计算两种控制器的 2.4 秒闭环响应。调整参数后会重算整段仿真并保留当前时刻。改变材料不会改变目标。波形目标包含双端夹持无法完全复现的弯曲。扰动会在当前时刻把中点抬高 22 mm 后释放。重置可清除扰动并保留参数。")}</p>
+          <section><h3>${t("Two feedback laws","两种反馈控制律")}</h3>
+            <p>${t("Both loops track 25 heights. Jacobian feedback uses damped least squares with the current static sensitivity. MPC linearizes the nonlinear dynamics along a constant-input prediction and takes one constrained Gauss–Newton step each update. It penalizes squared moves and weights the final error separately. Only the first move is applied. The dotted forecast replays the plan in the nonlinear model.","两种控制器跟踪 25 个采样点的高度。雅可比控制使用当前夹持状态下的静态灵敏度和阻尼最小二乘法。MPC 沿保持当前输入的预测轨迹线性化，每轮做一次带约束的高斯–牛顿迭代，对动作平方和终端误差加权。仅执行第一步，点线显示整段计划经非线性模型推演的终点。")}</p>
+            <p>${t("One 40 ms update uses four backward Euler substeps. For the move limit and cost, 1 mN·m counts as 1 mm. A parameter change recomputes both 2.4 s runs at the cursor. Pluck adds an upward velocity pulse peaking at 0.30 m/s in the middle. Reset clears it.","每次 40 ms 的控制更新包含四个后向欧拉子步。动作约束与代价中，1 mN·m 按 1 mm 折算。修改参数后，重算两组 2.4 秒仿真并保留当前时刻。扰动在杆中部施加峰值为 0.30 m/s 的向上速度脉冲，重置可清除。")}</p>
           </section>
         </div>
         <p class="dl-sources">${t("Further reading","延伸阅读")} ·
-          <a href="https://pure.tue.nl/ws/portalfiles/portal/46853416/592834-1.pdf#page=104" target="_blank" rel="noopener noreferrer">${t("Beam mass and stiffness matrices (PDF)","梁单元的质量矩阵与刚度矩阵（PDF）")}</a>
+          <a href="https://mechanics.tamu.edu/wp-content/uploads/2017/03/Appendix-B_Notes-on-Beam-Theories.pdf" target="_blank" rel="noopener noreferrer">${t("Beam theories and nonlinear strain","梁理论与非线性应变")}</a>
+          · <a href="https://pi.math.cornell.edu/~bfontain/courses/MATH1910/w6_cable.pdf" target="_blank" rel="noopener noreferrer">${t("A freely hanging cable","自由悬挂的柔索")}</a>
           · <a href="https://osqp.org/docs/release-0.6.3/examples/mpc.html" target="_blank" rel="noopener noreferrer">${t("An example of constrained MPC","约束 MPC 示例")}</a></p>
       </details>`;
 
@@ -176,7 +194,7 @@
   }
 
   const materialKeys=["modulus","diameter","density","drag"];
-  let halfRange=80, chartMax=100, viewportScale=1, maxSlope=0;
+  let halfRange=30, chartMax=100, viewportScale=1, maxSlope=0;
   const custom=()=>offsets.some(value=>Math.abs(value)>1e-8);
   const showForecast=()=>method==="mpc" && el("prediction").checked;
   const niceInterval=x=>{
@@ -208,12 +226,27 @@
         if(i<count) state=model.advance(state,plan ? plan.du : model.jacobian(state,goal,config));
       }
     }
-    if(!activeDrag) halfRange=Math.max(80,Math.ceil(1000*magnitude/20)*20);
+    if(!activeDrag) halfRange=Math.max(30,Math.ceil((1000*magnitude+2)/10)*10);
     chartMax=4*niceInterval(Math.max(peak,1)/4);
     syncTarget();
     render();
   }
   function syncTarget() {
+    host.querySelectorAll("[data-grip]").forEach(btn=>btn.setAttribute("aria-pressed",config.moments===(btn.dataset.grip==="moments")));
+    const chord=t=>target(0)*(1-t)+target(1)*t;
+    const above=Array.from({length:49},(_,i)=>i/48).some(t=>target(t)>chord(t)+1e-6);
+    if(config.moments) {
+      el("constraint").textContent=t("Each gripper can also apply up to ±45 mN·m. Opposing moments can lift the middle.","每端还可施加 ±45 mN·m 以内的弯矩。方向相反的弯矩可以抬起中段。");
+    } else if(!config.gravity) {
+      el("constraint").textContent=t("No gravity or end moments. At rest the rod follows the line between the grippers.","无重力、无端弯矩。静止时杆件沿两端连线伸展。");
+    } else if(above) {
+      el("constraint").textContent=t("Part of this target rises above its own chord. With pins and gravity, the rod cannot hold it at rest.","目标有一部分高于自身两端的连线。端部自由转动时，线缆在自重下无法静止保持该形状。");
+    } else {
+      el("constraint").textContent=t("Grippers move up and down without applying moments. The rod sags under its own weight.","夹爪只调节高度，不施加弯矩。静止时，线缆在自重作用下向下垂。");
+    }
+    el("rate").textContent=config.moments
+      ? t(`Moment step ≤ ${config.step.toFixed(1)} mN·m`,`弯矩增量 ≤ ${config.step.toFixed(1)} mN·m`)
+      : t("Move limit applies to both","两种控制器共用位移上限");
     el("rigidity").textContent=`EI = ${model.EI.toPrecision(3)} N·m²   ·   μ = ${(1000*model.mu).toFixed(1)} g/m`;
     host.querySelectorAll("[data-shape]").forEach(btn=>btn.setAttribute("aria-pressed",!custom() && btn.dataset.shape===shape));
     el("goal-name").textContent=custom()?t("Custom target","自定义目标"):t("Target","目标形状");
@@ -228,7 +261,25 @@
   const path=(n,x,y)=>Array.from({length:n+1},(_,i)=>`${i?"L":"M"}${fmt(x(i/n))},${fmt(y(i/n,i))}`).join("");
   const circle=(x,y,r,fill,stroke,width=1.5)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`;
 
-  // Draw the two jaws in the tangent frame of the actual FEM endpoints.
+  // A pin supports translations while allowing the end tangent to rotate.
+  function pinDrawing(x,y,side,size) {
+    return `<g transform="translate(${x},${y}) scale(${side*size},${size})">
+      <rect x="-31" y="-10" width="13" height="20" rx="3" fill="#546d76"/>
+      <path d="M-19 -8L0 -5V5L-19 8Z" fill="#94acb3" stroke="#546d76"/>
+      ${circle(0,0,6,"#ebf2f2","#47636b",2)}
+      ${circle(0,0,2,"#47636b","#47636b",1)}
+    </g>`;
+  }
+  // Active jaws follow the computed tangent. Moment arrows follow the
+  // applied couple in world coordinates, independent of grip orientation.
+  function momentArrow(x,y,value,size) {
+    if(Math.abs(value)<.0005) return "";
+    return `<g transform="translate(${x},${y}) scale(${Math.sign(value)*size},${size})"
+        fill="#76599a" opacity="${.45+.55*Math.min(1,Math.abs(value)/.045)}">
+      <path d="M19 -15 A24 24 0 0 0 -19 -15" stroke="#76599a" stroke-width="2.2" fill="none"/>
+      <path d="M-23 -9 L-23 -19 L-14 -14Z"/>
+    </g>`;
+  }
   function clampDrawing(x,y,angle,side,size) {
     return `<g transform="translate(${x},${y}) rotate(${angle}) scale(${side*size},${size})">
       <rect x="-33" y="-7.5" width="15" height="15" rx="2.2" fill="#aabfc3"/>
@@ -256,6 +307,8 @@
       parts.push(label(narrow?24:32,row+4,tick,"end"));
     }
     parts.push(label(narrow?24:32,10,"mm","end"));
+    const magnification=(viewportScale*SPAN*1000/span).toFixed(1);
+    parts.push(label(x(.5),10,t("Vertical scale ×","纵向倍率 ×")+magnification));
     for(let j=0;j<=10;++j) {
       const col=x(j/10);
       parts.push(line(col,top,col,bottom,j===0||j===10?"rail":"grid"));
@@ -268,6 +321,7 @@
       const f=j/12;
       parts.push(line(x(f),y(model.height(state,f)),x(f),y(target(f)),"residual"));
     }
+    parts.push(line(left,y(state.u[0]),right,y(state.u[2]),"chord"));
     parts.push(`<path d="${curve}" fill="none" stroke="#fff" stroke-width="7.5"/>
       <path d="${curve}" fill="none" stroke="${color}" stroke-width="${narrow?3.5:4.8}" stroke-linecap="round"/>`);
     for(let j=0;j<=model.N;++j) {
@@ -276,7 +330,11 @@
     }
     for(const j of [0,model.N]) {
       const angle=Math.atan2(-state.q[2*j+1]*SPAN*1000*viewportScale,span)*180/Math.PI;
-      parts.push(clampDrawing(x(j/model.N),y(state.q[2*j]),angle,j===0?1:-1,size));
+      const px=x(j/model.N), py=y(state.q[2*j]), side=j===0?1:-1;
+      if(config.moments) {
+        parts.push(clampDrawing(px,py,angle,side,size));
+        parts.push(momentArrow(px,py,state.u[j===0?1:3],size));
+      } else parts.push(pinDrawing(px,py,side,size));
     }
     parts.push(`<path d="${desired}" stroke="${colors.goal}" stroke-width="2.35" fill="none" stroke-linecap="round" stroke-dasharray="7 6"/>`);
     if(showForecast()) {
@@ -327,9 +385,20 @@
     seek.setAttribute("aria-valuetext",`${fmt(frame*DT)} s`);
   }
 
+  function signed(value,precision=1) {
+    const rounded=+value.toFixed(precision);
+    return (rounded>0 ? "+" : "")+rounded.toFixed(precision);
+  }
+
   function render() {
     drawBeam();
     drawChart();
+    const {state}=history[method][frame];
+    const lift=1000*(model.height(state,.5)-(state.u[0]+state.u[2])/2);
+    el("midpoint").textContent=signed(lift,2)+" mm";
+    el("length").textContent=fmt(1000*arcLength(t=>model.height(state,t)))+" mm";
+    el("force").textContent=fmt(state.tension)+" N";
+    el("moments").textContent=`${signed(1000*state.u[1])} / ${signed(1000*state.u[3])} mN·m`;
     const time=fmt(frame*DT);
     el("time").textContent=t(`Step ${frame}/${count}  ·  ${time} s`,`第 ${frame}/${count} 步  ·  ${time} s`);
     for(const k of entries) {
@@ -345,9 +414,9 @@
     }
     let note=t("Drag to seek. Select a legend entry to switch controllers.","拖动误差图选择时刻，点击图例切换控制器。");
     if(shape==="wave" && !custom()) note=t("The extra bends in this target leave a residual error with two clamps.","波形目标的额外弯曲超出了双端夹持能力，会留下残余误差。");
-    if(perturb>=0) note=t(`Midpoint lifted 22 mm at ${fmt(perturb*DT)} s. Reset clears this disturbance.`,`在 ${fmt(perturb*DT)} s 将中点抬高 22 mm，重置可清除此扰动。`);
+    if(perturb>=0) note=t(`Upward velocity impulse at ${fmt(perturb*DT)} s. Reset clears this disturbance.`,`在 ${fmt(perturb*DT)} s 施加向上速度扰动，重置可清除。`);
     if(frame===count) note=t("Drag back along the chart to add a disturbance or replay from the start.","拖动误差图回到较早时刻，可加入扰动或从头重播。");
-    if(maxSlope>0.75) note=t("Large slopes in this run exceed the small-deflection approximation.","本次仿真出现较大斜率，小挠度近似的精度有限。");
+    if(maxSlope>0.5) note=t("Large slopes in this run reduce the accuracy of this beam approximation.","本次仿真出现较大斜率，梁模型的近似精度有限。");
     el("note").textContent=note;
   }
 
@@ -396,7 +465,13 @@
   }
   function editPoint(j,mm) {
     offsets[j]=clamp(mm,-70,70)/1000-reference(shape,j/3);
-    reset();
+    if(!activeDrag) { reset(); return; }
+    activeDrag.moved=true;
+    target=targetCurve(shape,offsets.slice());
+    halfRange=Math.max(activeDrag.range,Math.ceil((Math.max(...model.target(target).map(Math.abs))*1000+2)/10)*10);
+    el("goal-name").textContent=t("Custom target","自定义目标");
+    el("note").textContent=t("Release to simulate both controllers.","松开后重新计算两种控制器的响应。");
+    drawBeam();
   }
 
   function changeLanguage() {
@@ -448,7 +523,7 @@
     });
     el("defaults").addEventListener("click",()=>{
       Object.assign(config,defaults);
-      method="jacobian"; shape="arch"; offsets.fill(0);
+      method="jacobian"; shape="valley"; offsets.fill(0);
       el("speed").value=".25"; el("preset").value="standard";
       el("prediction").checked=true;
       syncInputs(); reset();
@@ -470,6 +545,10 @@
       schedule();
     });
     el("elements").addEventListener("change",e=>{config.elements=+e.target.value; schedule();});
+    host.querySelectorAll("[data-grip]").forEach(btn=>btn.addEventListener("click",()=>{
+      config.moments=btn.dataset.grip==="moments";
+      schedule();
+    }));
     el("gravity").addEventListener("change",e=>{config.gravity=e.target.checked; schedule();});
     for(const key of Object.keys(parameters)) {
       const range=el(key), input=el("val-"+key);
@@ -496,7 +575,7 @@
       btn.addEventListener("pointerdown",e=>{
         if(e.button!==0 || activeDrag) return;
         pause(); render();
-        activeDrag={id:e.pointerId,y:e.clientY,mm:1000*target(j/3),scale:viewportScale};
+        activeDrag={id:e.pointerId,y:e.clientY,mm:1000*target(j/3),scale:viewportScale,range:halfRange};
         btn.setPointerCapture(e.pointerId);
       });
       btn.addEventListener("pointermove",e=>{
@@ -504,7 +583,10 @@
         editPoint(j,activeDrag.mm+(activeDrag.y-e.clientY)/activeDrag.scale);
       });
       btn.addEventListener("lostpointercapture",e=>{
-        if(activeDrag?.id===e.pointerId) { activeDrag=null; schedule(); }
+        if(activeDrag?.id!==e.pointerId) return;
+        const moved=activeDrag.moved;
+        activeDrag=null;
+        if(moved) reset();
       });
       btn.addEventListener("keydown",e=>{
         const deltas={ArrowDown:-1,ArrowLeft:-1,ArrowUp:1,ArrowRight:1};

@@ -395,14 +395,21 @@
     }
   });
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&nav.classList.contains("open")){nav.classList.remove("open");menu.setAttribute("aria-expanded","false");menu.focus();}});
+  const sections=Array.from(document.querySelectorAll("main>section[id]"));
+  const visibleSections=new Set();
   const sectionObserver=new IntersectionObserver(entries=>{
-    for(const e of entries) if(e.isIntersecting){
-      for(const a of nav.querySelectorAll("a")){
-        const current=a.hash==="#"+e.target.id;a.classList.toggle("active",current);
-        if(current)a.setAttribute("aria-current","location");else a.removeAttribute("aria-current");
-      }
+    // Two chapters can intersect the header band while a control is resized.
+    for(const e of entries) {
+      if(e.isIntersecting) visibleSections.add(e.target);
+      else visibleSections.delete(e.target);
+    }
+    const section=sections.filter(s=>visibleSections.has(s)).pop();
+    for(const a of nav.querySelectorAll("a")){
+      const current=section && a.hash==="#"+section.id;
+      a.classList.toggle("active",Boolean(current));
+      if(current)a.setAttribute("aria-current","location");else a.removeAttribute("aria-current");
     }
   },{rootMargin:"-8% 0px -64% 0px"});
-  document.querySelectorAll("main>section[id]").forEach(el=>sectionObserver.observe(el));
+  sections.forEach(el=>sectionObserver.observe(el));
   if(location.hash) requestAnimationFrame(readHash);
 })();
