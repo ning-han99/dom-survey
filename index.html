@@ -7,12 +7,11 @@
   <meta name="description" content="An interactive survey of how robots move from reducing shape error to choosing grasps, folding garments and checking task completion.">
   <title>Beyond Prescribed Geometry · Shape Survey</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="dlo.css?v=2">
-  <script defer src="dlo-engine.js?v=2"></script>
-  <script defer src="dlo-lab.js?v=2"></script>
+  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="dlo.css?v=3">
+  <script defer src="dlo-engine.js?v=3"></script>
+  <script defer src="dlo-lab.js?v=3"></script>
   <script defer src="review-data.js"></script>
-  <script defer src="lab.js"></script>
   <script defer src="site.js?v=2"></script>
 </head>
 <body>
@@ -81,29 +80,6 @@
 
     <section id="theory" class="shell chapter" aria-labelledby="dl-title">
       <div id="controller" class="dlo"></div>
-      <details class="original-exercise">
-        <summary>Explore partial observation and model mismatch in a single-input example</summary>
-      <div class="section-top"><div><p class="kicker">Theory · fixed contact</p><h2>Inside the shape loop</h2></div><p>A controller sees points on a cable and estimates how a gripper motion will move them. Change that estimate and apply the same feedback law.</p></div>
-      <div class="lab">
-        <div class="plot-area">
-          <div class="plot-bar"><h3>Planar cable centerline</h3><div class="legend"><span><i></i>Current</span><span><i class="target-line"></i>Target</span></div></div>
-          <canvas id="cable-plot" width="760" height="262" aria-label="Illustrative planar cable centerlines and observed feature points. The numerical result is shown below."></canvas>
-          <div class="plot-foot"><span>Normalized coordinates</span><output id="lab-status" aria-live="polite"></output></div>
-        </div>
-        <div class="lab-controls">
-          <label class="control-label" for="lab-target">Requested shape</label>
-          <select id="lab-target"><option value="0">Reachable with this grasp</option><option value="0.18">An extra bend along the cable</option></select>
-          <label class="control-label" for="response">Estimated cable response</label>
-          <select id="response"><option value="0.48">Matched response</option><option value="0.08">Underestimated bending</option><option value="0.94">Overestimated bending</option></select>
-          <label class="range-label" for="gain">Correction gain <output id="gain-value">0.65</output></label>
-          <input type="range" id="gain" min="0.15" max="1" step="0.05" value="0.65">
-          <label class="check"><input id="occlusion" type="checkbox"> Hide the middle features</label>
-          <div class="button-row"><button id="step" class="button primary" type="button">Apply correction</button><button id="reset-lab" class="text-button" type="button">Reset</button></div>
-          <output id="lab-stop" aria-live="polite"></output>
-        </div>
-      </div>
-      <details class="model-details"><summary>How the illustrative model works</summary><p>The left end is fixed. At normalized position <var>x</var>, a vertical displacement <var>u</var> at the right end changes height by <span class="math">u[x + c sin(πx)]</span>. The actual response uses <span class="math">c = 0.48</span>. Each correction projects the visible point errors onto the estimated response. The second target adds a bend proportional to <span class="math">sin(2πx)</span> that this single gripper motion cannot reproduce. With a matched response and unit gain, one step removes the reachable component. The remaining root mean square error measures the residual over visible points.</p></details>
-      </details>
     </section>
 
     <section id="methods" class="chapter tinted"><div class="shell">
