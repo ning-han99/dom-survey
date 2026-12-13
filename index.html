@@ -7,11 +7,11 @@
   <meta name="description" content="An interactive survey of how robots move from reducing shape error to choosing grasps, folding garments and checking task completion.">
   <title>Beyond Prescribed Geometry · Shape Survey</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=6">
   <link rel="stylesheet" href="dlo.css?v=5">
-  <script defer src="review-data.js"></script>
-  <script defer src="site.js?v=4"></script>
-  <script async src="plate-previews.js?v=4" fetchpriority="low"></script>
+  <script defer src="review-data.js?v=6"></script>
+  <script defer src="site.js?v=6"></script>
+  <script async src="plate-previews.js?v=6" fetchpriority="low"></script>
   <script defer src="dlo-engine.js?v=5"></script>
   <script defer src="dlo-weights.js?v=4"></script>
   <script defer src="dlo-policy.js?v=5"></script>
@@ -38,7 +38,7 @@
         <h1 id="hero-title">Beyond prescribed <em>geometry</em></h1>
         <p class="subtitle">A survey bridging shape control and learning-based policies in deformable object manipulation</p>
         <p class="hero-summary">A robot can align two corners it already holds. How does it choose which layer to grasp, when to fold, and whether to try again?</p>
-        <div class="hero-actions"><a class="button primary" href="#figures">Explore figures and tables</a><a class="button secondary" href="#theory">Try the DLO controller</a></div>
+        <div class="hero-actions"><a class="button primary" href="#figures">Explore figures</a><a class="button secondary" href="#theory">Try the DLO controller</a></div>
       </div>
       <figure class="hero-figure">
         <img src="assets/photos/cable-shaping.webp" width="1000" height="525" fetchpriority="high" alt="Two robot grippers hold a red cable in a U shape on a work surface.">
@@ -58,16 +58,16 @@
       </div>
       <nav class="plate-links" aria-label="Highlights">
         <a href="#figure-2">Five research gaps</a>
-        <a href="#table-2">Low vs. high level</a>
+        <a href="#figure-7">Learning in the loop</a>
         <a href="#figure-15">Control architectures</a>
         <a href="#figure-19">Task policies</a>
         <a href="#figure-21">Feedback and recovery</a>
       </nav>
       <div class="plate-viewer">
         <div class="plate-controls">
-          <button id="plate-prev" aria-label="Previous figure or table" type="button">←</button>
-          <select id="plate-select" aria-label="Select a figure or table"></select>
-          <button id="plate-next" aria-label="Next figure or table" type="button">→</button>
+          <button id="plate-prev" aria-label="Previous figure" type="button">←</button>
+          <select id="plate-select" aria-label="Select a figure"></select>
+          <button id="plate-next" aria-label="Next figure" type="button">→</button>
           <a id="plate-pdf" href="downloads/survey.pdf">View in PDF</a>
         </div>
         <figure>
@@ -85,17 +85,27 @@
 
     <section id="theory" class="shell chapter" aria-labelledby="dl-title">
       <div id="controller" class="dlo"></div>
+      <div id="tables" class="survey-intro">
+        <div class="section-top">
+          <div><p class="kicker">Control and task objectives</p><h3>What counts as success?</h3></div>
+          <p>The same point cloud can specify a target surface or show how a towel should fold. In the second case, the robot may also need to check that the fold holds after release.</p>
+        </div>
+        <details id="table-index"><summary>Find a table in the survey</summary><nav aria-label="Survey tables"></nav></details>
+        <div class="survey-tables" data-tables="1 2 3"></div>
+      </div>
     </section>
 
     <section id="methods" class="chapter tinted"><div class="shell">
       <div class="section-top"><div><p class="kicker">Learning architectures</p><h2>Who chooses the motion?</h2></div><p>The three architectures can share cameras and grippers. Their difference lies in what learning supplies to the decision.</p></div>
       <div class="compare-selectors"><label>First architecture<select id="method-a"></select></label><label>Compare with<select id="method-b"></select></label></div>
       <div id="method-compare" aria-live="polite"></div>
+      <div class="survey-tables" data-tables="5"></div>
       <div id="connections" class="connection-block">
         <div><p class="kicker">Connections · Fig. 15 and Table VII</p><h3>How the approaches help each other</h3><p>Each approach has a limitation that another can address. Choose two to see what each contributes to the other.</p>
           <div class="compare-selectors"><label>Approach<select id="link-a"></select></label><label>Paired with<select id="link-b"></select></label></div></div>
         <div id="link-detail" class="link-grid" aria-live="polite"></div>
       </div>
+      <div class="survey-tables" data-tables="7"></div>
       <div class="case-block">
         <div class="case-copy"><label for="case-choice" class="control-label">Physical task</label><select id="case-choice"></select><div id="task-copy" aria-live="polite"></div></div>
         <div id="sponge-sequence" class="image-sequence"></div>
@@ -107,6 +117,7 @@
       <label class="control-label" for="condition-choice">Task condition</label>
       <select id="condition-choice"></select>
       <div id="condition-detail" class="condition-grid" aria-live="polite"></div>
+      <div class="survey-tables" data-tables="6"></div>
       <details id="sensing" class="sensor-example">
         <summary>Experimental example · using touch when the shape is partly hidden</summary>
         <div class="sensing-layout">
@@ -114,13 +125,19 @@
           <div><label class="control-label" for="sensor-case">Task and mechanism</label><select id="sensor-case"></select><div class="sensor-details" id="sensor-detail" aria-live="polite"></div></div>
         </div>
       </details>
+      <div class="survey-intro">
+        <p class="kicker">Task outcomes</p><h3>Does better unfolding lead to a finished fold?</h3>
+        <div class="survey-tables" data-tables="4 8"></div>
+      </div>
     </section>
 
     <section id="evidence" class="chapter evidence"><div class="shell">
       <div class="section-top"><div><p class="kicker">Research evidence</p><h2>What the studies cover</h2></div><p>These counts cover the 90 original studies in the coded shape-control corpus through November 5, 2026. Select a count to see the corresponding papers.</p></div>
       <div class="evidence-grid"><div class="heat-wrap"><div class="figure-title">Original studies by publication period</div><div id="heatmap"></div></div><div class="scope-note"><h3>How to read the classes</h3><dl><dt>C · Explicit</dt><dd>An explicit controller or planner uses geometry, mechanics or an identified model. A fitted Jacobian, including a neural one, counts here when it is the only fitted component.</dd><dt>H · Hybrid</dt><dd>A trained component supplies an explicit controller or planner.</dd><dt>L · Policy</dt><dd>A learned policy selects the principal action.</dd><dt>E · Enabling</dt><dd>A component supplies information for another controller. The study reports no principal shape controller of its own.</dd></dl></div></div>
+      <div class="survey-tables" data-tables="10 11 12"></div>
       <div id="validation" class="evidence-sub"><div><p class="kicker">Simulation and hardware</p><h3>What reached the robot?</h3><p id="validation-scope"></p></div><div id="validation-counts" class="transfer-list"></div></div>
-      <div id="datasets" class="dataset-block"><div class="dataset-intro"><p class="kicker">Open data · Table XIV</p><h3>Which studies release their data?</h3><p id="dataset-scope"></p></div><div class="table-scroll"><div id="dataset-table"></div></div></div>
+      <div class="survey-tables" data-tables="13"></div>
+      <div id="datasets" class="dataset-block"><div id="table-14"><div class="dataset-intro"><p class="kicker">Open data · Table XIV</p><h3>Which studies release their data?</h3><p id="dataset-scope"></p></div><div class="table-scroll"><div id="dataset-table"></div></div></div></div>
     </div></section>
 
     <section id="library" class="shell chapter">
@@ -138,9 +155,10 @@
     <section id="outlook" class="chapter tinted"><div class="shell">
       <div class="section-top"><div><p class="kicker">Research outlook</p><h2>What to learn next</h2></div><p>Each direction starts with a demonstrated capability and asks which decision it could support in a longer shaping task.</p></div>
       <div id="outlook-grid" class="outlook-grid"></div>
+      <div class="survey-tables" data-tables="9"></div>
     </div></section>
   </main>
-  <footer class="shell footer"><div class="footer-top"><div><a class="brand" href="#overview">Shape Survey</a><p>Beyond Prescribed Geometry</p></div><div><a href="downloads/survey.pdf">Survey PDF</a><a href="downloads/references.bib" download>BibTeX</a><a href="#overview">Back to top</a></div></div>
+  <footer class="shell footer"><div class="footer-top"><div><a class="brand" href="#overview">Shape Survey</a><p>Beyond Prescribed Geometry</p></div><div><a href="downloads/survey.pdf">Survey PDF</a><a href="downloads/references.bib" download>BibTeX</a><a href="#table-index">Table index</a><a href="#overview">Back to top</a></div></div>
     <details id="credits"><summary>Photograph credits and related survey</summary><div id="credit-list"></div><p>The organization of the theory lab, method comparison and data examples draws on the companion project for Zhou, Hu and colleagues’ survey of vision-based tactile intelligence. <a href="https://juuhuu.github.io/VBTSwebsite/#theory">Tactile Sight Explorer</a>.</p></details>
   </footer>
   <noscript><p class="shell">The interactive examples and reference filters require JavaScript. The <a href="downloads/survey.pdf">survey PDF</a> and <a href="downloads/references.bib">bibliography</a> are available directly.</p></noscript>

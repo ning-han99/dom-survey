@@ -188,19 +188,13 @@
   }
   get("sensor-case").addEventListener("change",renderSensing); renderSensing();
 
-  // Linked plates use the page anchors and bibliography of the downloadable manuscript.
+  // The viewer is exclusively for figures. Tables live in the relevant chapters.
   const plateSelect = get("plate-select");
   const plates = data.plates;
-  for (const [kind, title] of [["figure","Figures"], ["table","Tables"]]) {
-    const group = node("optgroup");
-    group.label = title;
-    for (const plate of plates.filter(p => p.id.startsWith(kind + "-"))) {
-      group.append(new Option(plate.label + " · " + plate.title, plate.id));
-    }
-    plateSelect.append(group);
+  for (const plate of plates) {
+    plateSelect.add(new Option(plate.label + " · " + plate.title, plate.id));
   }
-  // Keep a small decoded working set. A compact PDF-rendered preview covers
-  // cache misses, including arbitrary jumps to tables far from this plate.
+  // Keep a small decoded working set and use the preview bundle on cache misses.
   const cache=new Map(), frame=get("plate-frame"), plateImage=get("plate-image");
   let request=0, warmTimer;
   function warm(plate) {
@@ -264,7 +258,7 @@
     get("plate-pdf").href = "downloads/survey.pdf#page=" + plate.page;
     get("plate-pdf").textContent = "PDF · p. " + plate.page + " ↗";
     get("plate-description").textContent = img.alt;
-    get("plate-to-control").hidden = !["figure-1","figure-2","figure-3","figure-11","table-2","table-6"].includes(id);
+    get("plate-to-control").hidden = !["figure-1","figure-2","figure-3","figure-11"].includes(id);
     get("plate-prev").disabled = i === 0;
     get("plate-next").disabled = i === plates.length - 1;
     for (const a of document.querySelectorAll(".plate-links a")) {
@@ -285,12 +279,12 @@
   }
   // In-place viewing never navigates. Keep existing incoming deep links and
   // allow modified clicks to open a particular plate in a separate tab.
-  const plateLink=".plate-links a, .dl-bridge a[href^='#table-']";
+  const plateLink=".plate-links a";
   document.addEventListener("click",event=>{
     const a=event.target.closest(plateLink);
     if(!a || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    showPlate(a.hash.slice(1),!a.closest(".plate-links"));
+    showPlate(a.hash.slice(1));
   });
   for(const type of ["pointerover","focusin"]) {
     document.addEventListener(type,e=>{
@@ -345,6 +339,136 @@
     const n=paired.filter(p=>p.transfer===value).length, b=button("",()=>browse({set:value}));
     b.append(node("strong",String(n)),node("span",label));get("validation-counts").append(b);
   }
+  // The paper's tables have stable anchors, even when their rows are collapsed.
+  const tableNotes = {
+    1: "Full means dedicated analysis across sections. Partial covers a narrower treatment. None indicates a topic outside the survey’s stated scope or publication period.",
+    2: "Feedback can reveal how far a fold is from its target or whether the robot has picked up the right layer.",
+    3: "Each row pairs a change in the task with an experiment that can distinguish the two objectives.",
+    4: "short-sleeved shirts had higher mean coverage after unfolding, yet fewer trials ended in a successful fold. Each group included ten unseen garments with ten trials per garment.",
+    5: "The last column describes how each representation can lose information during folding or knotting.",
+    6: "Compare all five starting conditions across the three approaches.",
+    7: "Read from the source row to the receiving approach in each column. An asterisk marks a proposed combination.",
+    8: "Each study specifies which decisions the robot makes and which the experiment supplies. “Suppl.” marks the supplied choices.",
+    9: "The last column proposes experiments to test how each mechanism might contribute to a task policy.",
+    10: "Compare the starting conditions, assistance and scoring rules before comparing success rates.",
+    11: "The 96 references include original studies, reviews and background papers. Select a reference number to open its record.",
+    12: "C denotes explicit control, H a hybrid controller and L a learned policy. The second part lists combinations inspired by these studies.",
+    13: "The three rows below “Tested in both settings” divide those studies by how they used simulation. Separate validation means the study did not document using simulation output in the physical trials."
+  };
+  function tablePDF(item) {
+    return link("PDF · p. " + item.page + " ↗", "downloads/survey.pdf#page=" + item.page, "table-pdf");
+  }
+  function filterRows(table, title) {
+    const controls = node("div", "", "table-filter");
+    const field = node("input"), status = node("span");
+    field.type = "search";
+    field.placeholder = "Filter rows by keyword";
+    field.setAttribute("aria-label", "Filter rows in " + title);
+    field.setAttribute("aria-controls", table.id);
+    status.setAttribute("role", "status");
+    const rows = Array.from(table.tBodies[0].rows, row => ({
+      row, text:Array.from(row.cells, cell => cell.textContent).join(" ").toLowerCase()
+    }));
+    function update() {
+      const query = field.value.trim().toLowerCase();
+      let matches = 0;
+      for (const {row, text} of rows) {
+        row.hidden = !text.includes(query);
+        if (!row.hidden) matches++;
+      }
+      status.textContent = matches ? matches + " of " + rows.length + " rows" : "No matching rows";
+    }
+    field.addEventListener("input", update);
+    update();
+    controls.append(field, status);
+    return controls;
+  }
+  function labelCells(table) {
+    // Keep native header associations and repeat the column names in the narrow layout.
+    const labels = Array.from(table.tHead.rows[0].cells, cell => cell.textContent);
+    for (const row of table.tBodies[0].rows) {
+      for (const cell of row.cells) {
+        if (!cell.cellIndex) continue;
+        cell.dataset.label = labels[cell.cellIndex];
+        if (cell.hasChildNodes()) {
+          const value = node("span");
+          value.append(...cell.childNodes);
+          cell.append(value);
+        }
+      }
+    }
+  }
+  function makeTable(id, number) {
+    const item = data.tables[id], details = node("details", "", "paper-table");
+    details.id = id;
+    details.open = number === 2 || number === 4;
+    const summary = node("summary");
+    summary.append(node("span", item.label, "table-no"), node("span", item.title));
+    const body = node("div", "", "table-body"), intro = node("div", "", "table-meta");
+    const note = node("p", tableNotes[number]);
+    if (number === 4) note.prepend("In ", reference("unifolding2023", "UniFolding"), ", ");
+    if (number === 5) note.prepend("The five representations follow ", reference("ai2025dynamics", "Ai et al."), ". ");
+    intro.append(note, tablePDF(item));
+    body.append(intro);
+    item.parts.forEach(({columns, rows}, index) => {
+      const part = item.parts.length === 1 ? "" : ["Studies by publication year", "Proposed combinations and limitations"][index];
+      if (part) body.append(node("h4", part));
+      const table = node("table", "", "paper-grid");
+      table.id = id + "-data-" + (index + 1);
+      table.setAttribute("aria-label", [item.label, item.title, part].filter(Boolean).join(" · "));
+      table.classList.add(number === 4 ? "numeric" : columns.length >= 5 ? "wide" : "standard");
+      const header = table.createTHead().insertRow(), tbody = table.createTBody();
+      // Only the escaped manuscript fragments produced by build_companion.py are HTML.
+      for (const value of columns) {
+        const th = node("th");
+        th.scope = "col";
+        th.innerHTML = value;
+        header.append(th);
+      }
+      for (const values of rows) {
+        const row = tbody.insertRow();
+        values.forEach((value, i) => {
+          const cell = node(i ? "td" : "th");
+          if (!i) cell.scope = "row";
+          cell.innerHTML = value;
+          if (number === 1 && i >= 3 && i <= 7) cell.className = "coverage-" + value.toLowerCase();
+          row.append(cell);
+        });
+      }
+      labelCells(table);
+      if (rows.length >= 10) body.append(filterRows(table, item.label));
+      body.append(table);
+    });
+    details.append(summary, body);
+    return details;
+  }
+  for (const group of document.querySelectorAll("[data-tables]")) {
+    for (const number of group.dataset.tables.split(" ")) group.append(makeTable("table-" + number, +number));
+  }
+  const tableIndex = get("table-index");
+  for (const [id, item] of Object.entries(data.tables)) {
+    const a = link("", "#" + id);
+    a.append(node("span", item.label, "table-no"), node("span", item.title));
+    tableIndex.querySelector("nav").append(a);
+  }
+  function openTable(id) {
+    const target = get(id);
+    if (!target) return;
+    if (target.tagName === "DETAILS") target.open = true;
+    target.scrollIntoView({block:"start"});
+  }
+  // Reopen a closed table when the user follows its current URL a second time.
+  document.addEventListener("click", event => {
+    const a = event.target.closest("a[href^='#table-']");
+    if (!a || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (tableIndex.contains(a)) tableIndex.open = false;
+    if (location.hash === a.hash) {
+      event.preventDefault();
+      openTable(a.hash.slice(1));
+    }
+  });
+
+
   // Open-source datasets (Table XIV): one row per study, with a link to the data.
   const settingName = {"Real":"Real","Sim.":"Simulated","Both":"Real and simulated"};
   const dataTable=node("table","","dataset-table"), dataHead=dataTable.createTHead().insertRow(), dataBody=dataTable.createTBody();
@@ -356,7 +480,11 @@
     row.insertCell().textContent=s.supervision;
     const host=link(s.host,s.data_url,"data-link");host.rel="noopener";row.insertCell().append(host);
   }
+  dataTable.classList.add("wide");
+  dataTable.setAttribute("aria-label", "Table XIV · Open datasets");
+  labelCells(dataTable);
   get("dataset-table").append(dataTable);
+  get("table-14").querySelector(".kicker").append(" ", tablePDF(data.tables["table-14"]));
   const checked=new Date(data.training[0].checked+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"});
   get("dataset-scope").textContent=data.training.length+" of the "+data.totals.N+" original studies in the coded corpus list a dataset for download. Amounts are in each source's own unit and are not comparable across rows. The links were last checked on "+checked+" without downloading the files. Code, pretrained weights and data-generation scripts are not counted.";
 
@@ -419,7 +547,8 @@
   get("prev-page").addEventListener("click",()=>changePage(-1));get("next-page").addEventListener("click",()=>changePage(1));
   function readHash(){
     const hash=location.hash.slice(1), single=/^paper-(\d+)$/.exec(hash);
-    if (/^(figure|table)-[0-9]+$/.test(hash)) showPlate(hash, true);
+    if (/^figure-\d+$/.test(hash)) showPlate(hash, true);
+    if (Object.hasOwn(data.tables, hash) || hash === "table-index") openTable(hash);
     if(hash==="sensing") get("sensing").open=true;
     if(single||hash.split("?")[0]==="library"){
       const params=single?new URLSearchParams({q:"["+single[1]+"]"}):new URLSearchParams(hash.split("?")[1]||"");
