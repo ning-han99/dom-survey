@@ -1,0 +1,48 @@
+// Reproduce the closed-loop simulation results on new trajectories.
+"use strict";
+const fs=require("node:fs"),path=require("node:path");
+const T=require("../dlo-trials.js");
+const D=require("../dlo-engine.js");
+const seed=290170;let s=seed;
+const sample=(a,b)=>a+(b-a)*((s=(Math.imul(1664525,s)+1013904223)>>>0)/4294967296);
+const trials=Number(process.argv[2]||150);
+const cases=Array.from({length:trials},()=>{
+  const w=sample(.1,.45),x=sample(-D.X,D.X-w);
+  return {pose:[x,sample(D.YMIN,D.YMAX),x+w,sample(D.YMIN,D.YMAX)],
+    mask:{center:sample(-.15,.15),width:sample(.06,.3)},
+    open:[sample(-.225,-.075),sample(.065,.12),sample(.075,.225),sample(.065,.12)]};
+});
+const results={seed,trials,thresholdMm:2};
+for(const id of ["full","occluded","occludedWithEncoders","pickup"]) {
+  const encoders=id==="occludedWithEncoders",scenario=encoders?"occluded":id;
+  const methods=scenario==="pickup" ? ["policy"]:encoders?["jacobian","mpc"]:T.methods;
+  const scores=Object.fromEntries(methods.map(k=>[k,[]]));
+  const caught=[];
+  for(const cfg of cases) {
+    const {history}=T.run({scenario,encoders,...cfg},methods);
+    for(const key of methods) {
+      const trace=history[key],last=trace.at(-1);
+      if(!Number.isFinite(last.rms)) throw Error("Nonfinite RMS");
+      scores[key].push(last.rms);
+      if(scenario==="pickup") {
+        const i=trace.findIndex(row=>row.held.every(Boolean));
+        if(i>=0) caught.push(i*D.DT);
+      }
+    }
+  }
+  const report=results[id]={seconds:T.frames(scenario)*D.DT};
+  const round=x=>+x.toPrecision(5);
+  for(const [key,a] of Object.entries(scores)) {
+    a.sort((x,y)=>x-y);
+    report[key]={meanMm:round(a.reduce((s,x)=>s+x)/trials),
+      medianMm:round((a[Math.floor((trials-1)/2)]+a[Math.floor(trials/2)])/2),
+      p95Mm:round(a[Math.ceil(.95*trials)-1]),worstMm:round(a.at(-1)),
+      within2mm:a.filter(x=>x<=2).length};
+  }
+  if(scenario==="pickup") {
+    report.capturedBoth=caught.length;
+    if(caught.length) report.meanCaptureSec=round(caught.reduce((a,b)=>a+b)/caught.length);
+  }
+  console.log(id,report);
+}
+fs.writeFileSync(path.join(__dirname,"evaluation.json"),JSON.stringify(results,null,2)+"\n");

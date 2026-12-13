@@ -7,7 +7,6 @@
   <script>
     // Preserve links shared before the lab became a section of the survey.
     const survey = new URL(location.protocol === "file:" ? "index.html" : "./", location.href);
-    if (new URLSearchParams(location.search).get("lang") === "zh") survey.search = "?lang=zh";
     survey.hash = "theory";
     location.replace(survey.href);
   </script>

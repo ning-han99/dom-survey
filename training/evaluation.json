@@ -1,0 +1,82 @@
+{
+  "seed": 290170,
+  "trials": 150,
+  "thresholdMm": 2,
+  "full": {
+    "seconds": 3.2,
+    "jacobian": {
+      "meanMm": 0.00093889,
+      "medianMm": 0.000008242,
+      "p95Mm": 0.0047283,
+      "worstMm": 0.035314,
+      "within2mm": 150
+    },
+    "mpc": {
+      "meanMm": 0.0000010758,
+      "medianMm": 1.4355e-7,
+      "p95Mm": 0.000002217,
+      "worstMm": 0.000062945,
+      "within2mm": 150
+    },
+    "policy": {
+      "meanMm": 0.0006433,
+      "medianMm": 0.000010076,
+      "p95Mm": 0.0017088,
+      "worstMm": 0.027645,
+      "within2mm": 150
+    }
+  },
+  "occluded": {
+    "seconds": 3.2,
+    "jacobian": {
+      "meanMm": 7.716,
+      "medianMm": 0.15552,
+      "p95Mm": 39.72,
+      "worstMm": 81.589,
+      "within2mm": 92
+    },
+    "mpc": {
+      "meanMm": 8.2766,
+      "medianMm": 0.0074718,
+      "p95Mm": 46.69,
+      "worstMm": 89.172,
+      "within2mm": 96
+    },
+    "policy": {
+      "meanMm": 0.00069124,
+      "medianMm": 0.0000084705,
+      "p95Mm": 0.0029172,
+      "worstMm": 0.027662,
+      "within2mm": 150
+    }
+  },
+  "occludedWithEncoders": {
+    "seconds": 3.2,
+    "jacobian": {
+      "meanMm": 0.0011702,
+      "medianMm": 0.000056016,
+      "p95Mm": 0.0051065,
+      "worstMm": 0.035739,
+      "within2mm": 150
+    },
+    "mpc": {
+      "meanMm": 0.0000018782,
+      "medianMm": 2.4315e-7,
+      "p95Mm": 0.0000029874,
+      "worstMm": 0.000084173,
+      "within2mm": 150
+    }
+  },
+  "pickup": {
+    "seconds": 4.8,
+    "policy": {
+      "meanMm": 0.000003402,
+      "medianMm": 3.8221e-7,
+      "p95Mm": 0.000010988,
+      "worstMm": 0.00010764,
+      "within2mm": 150
+    },
+    "capturedBoth": 150,
+    "meanCaptureSec": 0.66773
+  }
+}

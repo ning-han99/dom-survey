@@ -1,0 +1,41 @@
+{
+  "data": {
+    "settings": {
+      "modulus": 24,
+      "diameter": 10,
+      "density": 1000,
+      "drag": 8,
+      "elements": 18,
+      "gravity": true,
+      "gain": 0.22,
+      "damping": 0.12,
+      "horizon": 8,
+      "effort": 0.32,
+      "terminal": 3,
+      "step": 5
+    },
+    "features": 18,
+    "labels": 3,
+    "train": {
+      "episodes": 1400,
+      "seed": 358204,
+      "rows": {
+        "open": 23284,
+        "masked": 90300,
+        "full": 30100
+      }
+    },
+    "validation": {
+      "episodes": 160,
+      "seed": 950721,
+      "rows": {
+        "open": 2808,
+        "masked": 10320,
+        "full": 3440
+      }
+    }
+  },
+  "selectedEpoch": 27,
+  "validationMotionRmseMm": 0.369529128074646,
+  "validationCloseError": 0.0012755102040816326
+}

@@ -2,18 +2,21 @@
   "use strict";
   const host = document.getElementById("controller");
   if(!host) return;
-  let zh=new URLSearchParams(location.search).get("lang")==="zh";
-  const t=(en,cn)=>zh ? cn : en;
   const el=id=>document.getElementById("dl-"+id);
-  const {defaults,beam,DT,HOME,X,YMIN,YMAX,bounds,setGrip,arcLength}=window.DLO;
-  const count=80, total=count*DT;
+  const {defaults,DT,HOME,X,YMIN,YMAX,bounds,setGrip,arcLength,clamp}=window.DLO;
+  const T=window.DLOTrials, P=window.DLOPolicy;
+  let scenario="full",count=T.frames(scenario),total=count*DT;
+  let open=Float64Array.from(P.openStart);
+  const mask={...P.defaultMask};
+  const pickup=()=>scenario==="pickup";
+  const occluded=()=>scenario==="occluded";
   const config={...defaults};
   let model, method="jacobian", frame=0, perturb=-1, playing=false, editing=true;
-  let pose=Float64Array.from(HOME), target, history, activeDrag, renderJob=0;
+  let pose=Float64Array.from(HOME), target, history, activeDrag, renderJob=0,maskTimer;
   let playback=0, previousTime=0, elapsed=0, scale=1, chartMax=1;
   const changed=()=>pose.some((value,j)=>Math.abs(value-HOME[j])>1e-8);
-  const colors={jacobian:"#377eaf",mpc:"#208a75",goal:"#cb7645"};
-  const entries=["jacobian","mpc"];
+  const colors={jacobian:"#377eaf",mpc:"#208a75",policy:"#8751b1",goal:"#cb7645"};
+  const entries=T.methods;
   let methods,parameters,handles;
   const icons={
     play:'<path d="M7 5v14l12-7z" fill="currentColor"/>',
@@ -27,18 +30,18 @@
   const presets={soft:[10,9,1050,5],standard:[24,10,1000,8],firm:[60,13,950,12]};
 
   function buildView() {
-    methods={jacobian:t("Jacobian","雅可比"),mpc:"MPC"};
+    methods={jacobian:"Jacobian",mpc:"MPC",policy:"Policy"};
     parameters={
-      gain:[t("Feedback gain","反馈增益"),0.03,0.75,0.01,"",2],
-      damping:[t("DLS damping","伪逆阻尼"),0.01,0.60,0.01,"",2],
-      horizon:[t("Prediction horizon","预测步数"),2,15,1,t("steps","步"),0],
-      effort:[t("Move penalty","动作代价权重"),0.02,3,0.01,"",2],
-      terminal:[t("Terminal weight","终端权重"),1,10,0.5,"×",1],
-      step:[t("Step limit per axis","每轴单步上限"),0.5,10,0.5,"mm",1],
-      modulus:[t("Young’s modulus","杨氏模量"),8,80,1,"MPa",0],
-      diameter:[t("Diameter","截面直径"),8,16,0.5,"mm",1],
-      drag:[t("Mass damping","质量阻尼系数"),0,30,0.5,"s⁻¹",1],
-      density:[t("Density","材料密度"),700,1400,10,"kg/m³",0]
+      gain:["Feedback gain",0.03,0.75,0.01,"",2],
+      damping:["DLS damping",0.01,0.60,0.01,"",2],
+      horizon:["Prediction horizon",2,15,1,"steps",0],
+      effort:["Move penalty",0.02,3,0.01,"",2],
+      terminal:["Terminal weight",1,10,0.5,"×",1],
+      step:["Step limit per axis",0.5,10,0.5,"mm",1],
+      modulus:["Young’s modulus",8,80,1,"MPa",0],
+      diameter:["Diameter",8,16,0.5,"mm",1],
+      drag:["Mass damping",0,30,0.5,"s⁻¹",1],
+      density:["Density",700,1400,10,"kg/m³",0]
     };
     const slider=key=>{
       const [label,min,max,step,unit]=parameters[key];
@@ -50,156 +53,219 @@
     };
     const grip=(name,i)=>`
       <button type="button" data-gripper="${i}" class="dl-gripper" aria-describedby="dl-help"
-        aria-label="${t("Drag gripper","拖动夹爪")} ${name}" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown">
+        aria-label="Drag gripper ${name}" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown">
         <svg viewBox="0 0 64 76" aria-hidden="true">
           <rect x="23" y="4" width="18" height="12" rx="3" fill="#79949a"/>
           <rect x="15" y="11" width="34" height="30" rx="7" fill="#244754" stroke="#fff" stroke-width="2"/>
-          <path d="M19 39v10l10 15 M45 39v10L35 64" stroke="#456977" stroke-linejoin="round" stroke-linecap="round" stroke-width="6" fill="none"/>
-          <path d="M20 42v7l6 9 M44 42v7l-6 9" stroke="#bfd4d8" stroke-width="2" fill="none"/>
+          <path class="dl-pinched" d="M19 39v10l10 15 M45 39v10L35 64" stroke="#456977" stroke-linejoin="round" stroke-linecap="round" stroke-width="6" fill="none"/>
+          <path class="dl-pinched" d="M20 42v7l6 9 M44 42v7l-6 9" stroke="#bfd4d8" stroke-width="2" fill="none"/>
           <path d="M3 26h8M3 26l4-4M3 26l4 4 M61 26h-8M61 26l-4-4M61 26l-4 4" fill="none" stroke="#67848b" stroke-width="1.8" stroke-linecap="round"/>
           <text x="32" y="31" text-anchor="middle">${name}</text>
-          <circle cx="32" cy="64" r="7" fill="white" stroke="currentColor" stroke-width="3"/>
+          <path class="dl-spread" d="M19 39v21h3 M45 39v21h-3" fill="none" stroke="#456977" stroke-width="5" stroke-linecap="round"/>
+          <circle class="dl-pinched" cx="32" cy="64" r="7" fill="white" stroke="currentColor" stroke-width="3"/>
           <circle cx="32" cy="64" r="3" fill="currentColor"/>
         </svg>
       </button>`;
-    host.lang=zh?"zh-CN":"en";
     host.innerHTML=`
       <div class="section-top dl-intro">
         <div>
           <div class="dl-overline">
-            <p class="kicker">${t("Error-driven feedback","误差驱动的反馈")}</p>
-            <button type="button" id="dl-language" lang="${t("zh-CN","en")}" aria-label="${t("切换为中文控制界面","Switch controls to English")}">${t("中文","English")}</button>
+            <p class="kicker">From shape feedback to grasping</p>
           </div>
-          <h2 id="dl-title">${t("DLO shape control","DLO 形状控制")}</h2>
+          <h2 id="dl-title">DLO shape control</h2>
         </div>
-        <p id="dl-help">${t("Drag grippers A and B horizontally or vertically. The cable settles into a target shape. Press Run to compare Jacobian feedback and MPC from the same start.","左右或上下拖动夹爪 A、B，线缆的平衡形状就是目标。点击“运行”，对比雅可比控制和 MPC 从相同初态出发的响应。")}</p>
+        <p id="dl-help">Drag A and B to set the target shape. Press Run, then switch between Jacobian, MPC and Policy to compare their actions at the same instant.</p>
+      </div>
+      <div class="dl-cases" role="group" aria-label="Scenario">
+        <button type="button" data-scenario="full"><span>01</span>Full view</button>
+        <button type="button" data-scenario="occluded"><span>02</span>Occlusion</button>
+        <button type="button" data-scenario="pickup"><span>03</span>No pre-grasp</button>
       </div>
       <div class="dl-layout">
         <div class="dl-panel dl-boundary">
           <div class="dl-heading">
-            <h3>${t("Gripper targets","夹爪目标位置")} <small>(mm)</small></h3>
-            <button type="button" id="dl-clear">${t("Clear","清除目标")}</button>
+            <h3>Gripper targets <small>(mm)</small></h3>
+            <button type="button" id="dl-clear">Clear</button>
           </div>
           <div class="dl-coordinates">
             ${["A","B"].map((name,i)=>`<div>
               <strong>${name}</strong>
               ${["X","Y"].map((axis,j)=>`<label>${axis}
-                <input type="number" id="dl-pos-${2*i+j}" step="1" inputmode="numeric" aria-label="${t("Gripper","夹爪")} ${name} · ${axis} (mm)">
+                <input type="number" id="dl-pos-${2*i+j}" step="1" inputmode="numeric" aria-label="Gripper ${name} · ${axis} (mm)">
               </label>`).join("")}
             </div>`).join("")}
           </div>
-          <p id="dl-constraint">${t("Drag or enter coordinates. Arrow keys move a gripper 1 mm. Minimum horizontal gap is 100 mm.","可拖动夹爪、输入坐标或用方向键微调 1 mm。两爪水平间距至少为 100 mm。")}</p>
+          <p id="dl-constraint">Drag or enter coordinates. Arrow keys move a gripper 1 mm. Minimum horizontal gap is 100 mm.</p>
         </div>
         <div class="dl-work">
           <div class="dl-panel dl-bench">
+            <div class="dl-condition" id="dl-occlusion" hidden>
+              <label>Mask center <output id="dl-center-mm" for="dl-center"></output>
+                <input type="range" id="dl-center" min="-150" max="150" step="5"></label>
+              <label>Mask width <output id="dl-width-mm" for="dl-width"></output>
+                <input type="range" id="dl-width" min="60" max="300" step="5"></label>
+              <strong id="dl-visible"></strong>
+            </div>
+            <div class="dl-condition" id="dl-pickup" hidden>
+              <div id="dl-stages"><span>Approach</span><b>›</b><span>Grasp</span><b>›</b><span>Shape</span></div>
+              <button type="button" id="dl-open-start">New start</button>
+            </div>
+            <div id="dl-missing" hidden>
+              <span id="dl-reason"></span>
+              <button type="button" id="dl-switch-policy">Use Policy</button>
+            </div>
             <div class="dl-view">
               <div class="dl-legend">
                 <span><i class="dl-key live"></i><span id="dl-current"></span></span>
-                <span id="dl-goal-key"><i class="dl-key target"></i>${t("Target","目标形状")}</span>
-                <span id="dl-forecast-key" hidden><i class="dl-key future"></i>${t("Prediction","预测")}</span>
+                <span id="dl-goal-key"><i class="dl-key target"></i>Target</span>
+                <span id="dl-forecast-key" hidden><i class="dl-key future"></i>Prediction</span>
                 <span id="dl-time"></span>
               </div>
               <div id="dl-viewport">
-                <svg id="dl-scene" role="img" aria-label="${t("Cable and two grippers in a vertical plane, both axes in millimetres","竖直平面内的线缆与两个夹爪，两轴单位均为毫米")}"></svg>
+                <svg id="dl-scene" role="img" aria-label="Cable and two grippers in a vertical plane, both axes in millimetres"></svg>
                 ${grip("A",0)}${grip("B",1)}
               </div>
             </div>
             <dl class="dl-stats">
-              <div><dt>${t("Grip separation","夹爪间距")}</dt><dd id="dl-separation"></dd></div>
-              <div><dt>${t("Cable length","线缆弧长")}</dt><dd id="dl-length"></dd></div>
-              <div><dt>${t("Lowest point","最低点高度")}</dt><dd id="dl-lowest"></dd></div>
-              <div><dt>${t("FEM nodes","有限元节点")}</dt><dd id="dl-nodes"></dd></div>
+              <div><dt>Grip separation</dt><dd id="dl-separation"></dd></div>
+              <div><dt>Cable length</dt><dd id="dl-length"></dd></div>
+              <div><dt>Lowest point</dt><dd id="dl-lowest"></dd></div>
+              <div><dt id="dl-nodes-title">FEM nodes</dt><dd id="dl-nodes"></dd></div>
             </dl>
             <div class="dl-toolbar">
               <button type="button" id="dl-run"></button>
-              <button type="button" id="dl-step-once">${icon("step")}${t("Step","单步")}</button>
-              <button type="button" id="dl-reset">${icon("reset")}${t("Restart","回到起点")}</button>
-              <button type="button" id="dl-pluck" title="${t("Apply the same horizontal velocity impulse to both runs","对两组仿真施加相同的横向速度扰动")}">${icon("perturb")}${t("Pluck","扰动")}</button>
-              <select id="dl-speed" aria-label="${t("Playback speed","播放速度")}">
+              <button type="button" id="dl-step-once">${icon("step")}Step</button>
+              <button type="button" id="dl-reset">${icon("reset")}Restart</button>
+              <button type="button" id="dl-pluck" title="Apply a horizontal velocity impulse at this step">${icon("perturb")}Pluck</button>
+              <select id="dl-speed" aria-label="Playback speed">
                 <option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1">1×</option>
               </select>
             </div>
+            <label id="dl-encoder-option" hidden><input type="checkbox" id="dl-encoders">Use encoders for hidden endpoints in Jacobian and MPC</label>
+            <p id="dl-feedback"></p>
           </div>
           <div class="dl-panel dl-error">
             <div class="dl-chart-title">
-              <h3>${t("RMS shape error","形状均方根误差")} <small>(mm)</small></h3>
+              <h3>RMS shape error <small>(mm)</small></h3>
               <div class="dl-values">
-                ${entries.map(k=>`<button type="button" data-method="${k}" aria-pressed="false" title="${t("Show this controller","查看该控制器")}"><i class="dl-key ${k}"></i>${methods[k]} <strong id="dl-rms-${k}"></strong></button>`).join("")}
+                ${entries.map(k=>`<button type="button" data-method="${k}" aria-pressed="false" title="Show this controller"><i class="dl-key ${k}"></i>${methods[k]} <strong id="dl-rms-${k}"></strong></button>`).join("")}
               </div>
             </div>
             <div id="dl-history">
-              <svg id="dl-chart" role="img" aria-label="${t("2D RMS position errors over 3.2 seconds","两种控制器在 3.2 秒内的二维位置均方根误差")}"></svg>
-              <input type="range" min="0" max="${count}" value="0" step="1" id="dl-seek" aria-label="${t("Seek simulation","选择仿真时刻")}">
+              <svg id="dl-chart" role="img" aria-label="Full cable RMS position errors over time"></svg>
+              <input type="range" min="0" max="${count}" value="0" step="1" id="dl-seek" aria-label="Seek simulation">
             </div>
             <div class="dl-chart-note">${icon("drag")}<span id="dl-note"></span></div>
           </div>
         </div>
         <div class="dl-panel dl-settings">
           <div class="dl-params">
-            <div class="dl-heading"><h3>${t("Controller","控制器")}</h3>
-            <button type="button" id="dl-defaults">${t("Restore defaults","恢复默认")}</button></div>
-            <div class="dl-methods" role="group" aria-label="${t("Displayed controller","显示的控制器")}">
+            <div class="dl-heading"><h3>Controller</h3>
+            <button type="button" id="dl-defaults">Restore defaults</button></div>
+            <div class="dl-methods" role="group" aria-label="Displayed controller">
               ${entries.map(k=>`<button type="button" data-method="${k}" aria-pressed="false"><i class="dl-key ${k}"></i>${methods[k]}</button>`).join("")}
             </div>
             <div id="dl-jacobian">${slider("gain")}${slider("damping")}</div>
             <div id="dl-mpc" hidden>${slider("horizon")}${slider("effort")}${slider("terminal")}</div>
+            <div id="dl-policy" hidden>
+              <p id="dl-policy-description"></p>
+              <div class="dl-net">MLP &nbsp; 18 → 32 → 24 → 3</div>
+            </div>
             ${slider("step")}
             <div class="dl-switch-line">
-              <span>${t("Limit applies to both","两种控制器共用上限")}</span>
-              <label id="dl-prediction-label" hidden><input type="checkbox" id="dl-prediction" checked>${t("Show prediction","显示预测")}</label>
+              <span>Shared motion limit</span>
+              <label id="dl-prediction-label" hidden><input type="checkbox" id="dl-prediction" checked>Show prediction</label>
             </div>
           </div>
-          <div class="dl-params">
-            <div class="dl-heading"><h3>${t("FEM model","有限元模型")}</h3>
-              <select id="dl-preset" aria-label="${t("Material preset","材料预设")}">
-                <option value="soft">${t("Flexible","柔软")}</option>
-                <option value="standard" selected>${t("Standard","标准")}</option>
-                <option value="firm">${t("Stiff","较硬")}</option>
-                <option value="custom">${t("Custom","自定义")}</option>
+          <div class="dl-params" id="dl-locked" hidden>
+            <div class="dl-heading"><h3>FEM model</h3><span>Fixed for training</span></div>
+            <dl class="dl-material">
+              <div><dt>Young’s modulus</dt><dd>24 MPa</dd></div>
+              <div><dt>Diameter</dt><dd>10 mm</dd></div>
+              <div><dt>Density</dt><dd>1,000 kg/m³</dd></div>
+              <div><dt>Mass damping</dt><dd>8 s⁻¹</dd></div>
+              <div><dt>Elements</dt><dd>18</dd></div>
+              <div><dt>Gravity</dt><dd>On</dd></div>
+            </dl>
+          </div>
+          <div class="dl-params" id="dl-material">
+            <div class="dl-heading"><h3>FEM model</h3>
+              <select id="dl-preset" aria-label="Material preset">
+                <option value="soft">Flexible</option>
+                <option value="standard" selected>Standard</option>
+                <option value="firm">Stiff</option>
+                <option value="custom">Custom</option>
               </select>
             </div>
             ${slider("modulus")}${slider("diameter")}${slider("drag")}
             <div class="dl-mesh">
-              <label for="dl-elements">${t("Elements","单元数量")}
+              <label for="dl-elements">Elements
                 <select id="dl-elements">${[6,9,12,15,18,24].map(n=>`<option>${n}</option>`).join("")}</select>
               </label>
-              <label><input type="checkbox" id="dl-gravity" checked>${t("Gravity","重力")}</label>
+              <label><input type="checkbox" id="dl-gravity" checked>Gravity</label>
             </div>
-            <details class="dl-more"><summary>${t("Density & beam properties","密度与梁属性")}</summary>
+            <details class="dl-more"><summary>Density & beam properties</summary>
               ${slider("density")}<p id="dl-rigidity"></p></details>
           </div>
         </div>
       </div>
-      <p class="dl-bridge">${t(
-        'Bring the grippers closer together, then raise one of them. Watch how the sag and the error curves change. Here you set the two gripper positions. A <a href="#table-2">task policy</a> can use observations to choose where to grasp and how to move. <a href="#tasks">Explore task conditions</a>.',
-        '试着缩小两个夹爪的间距，再抬高其中一个，观察线缆的下垂程度和误差曲线如何变化。这里由使用者指定夹爪的目标位置，<a href="#table-2">高层任务策略</a>则可以根据观测选择抓取位置与下一步动作。<a href="#tasks">继续了解任务条件</a>。'
-      )}</p>
-      <details class="dl-theory">
-        <summary>${t("How the simulation works","仿真方法与简化假设")}</summary>
+      <p class="dl-bridge">What changes when a gripper loses sight of the cable or starts without a grasp? Compare the <a href="#table-2">feedback signals</a> in each case, then explore how <a href="#tasks">task conditions</a> affect action selection.</p>
+      <details class="dl-theory dl-training">
+        <summary>What the policy learned</summary>
         <div>
-          <section><h3>${t("Two moving grippers","双夹爪的运动")}</h3>
-            <p>${t("Each gripper holds one end of the same 500 mm cable. The ends can rotate freely. Drag to move a gripper within the shaded region. The horizontal gap stays at least 100 mm so the jaws keep their order. The travel limits keep their separation below the rest length.","两个夹爪各夹住同一根原长 500 mm 线缆的一端，端部可自由转动。拖动夹爪时，阴影区表示活动范围。两爪保持左右顺序，水平间距至少 100 mm。行程范围保证两端直线距离小于原长。")}</p>
-            <p>${t("The target is the static equilibrium at the chosen coordinates under the current material and gravity settings. The solver starts from a downward arc. The chart uses the same scale on both axes.","目标由当前材料和重力设置下的静力平衡求得。静力求解以向下弯曲的圆弧为初值，图中横纵轴等比例。")}</p>
+          <section><h3>Demonstrations</h3>
+            <p>One multilayer perceptron (MLP) controls both grippers. It learned from 1,400 simulated episodes with a fixed rod. A scripted teacher approached and closed on each end. A full-view Jacobian controller demonstrated shaping. We masked measurements for the student and used 160 separate episodes to select the weights.</p>
           </section>
-          <section><h3>${t("Planar rod model","平面弹性杆模型")}</h3>
-            <p>${t("The rod is discretized into axial elements with a bending energy at each internal node. Each element has rest length ℓ and deformed length r. The angle between adjacent elements is Δθ. The model neglects contact, slip and twisting.","将杆离散成轴向单元，在相邻单元间计入弯曲能。ℓ 为单元原长，r 为变形后长度，Δθ 为相邻单元的转角。模型忽略接触、滑移与扭转。")}</p>
-            <p class="dl-eq">U = ∑ EA(r − ℓ)² / (2ℓ) + ∑ EI Δθ² / (2ℓ)</p>
-            <p>${t("Each control interval contains two 20 ms backward Euler steps with lumped mass and mass-proportional damping. Pluck applies a brief horizontal velocity change to the interior nodes.","每次控制更新包含两个 20 ms 后向欧拉积分步，使用集中质量和质量比例阻尼。扰动给内部节点施加瞬时横向速度增量。")}</p>
+          <section><h3>Inputs and actions</h3>
+            <p>Each gripper uses its contact state, gripper positions relative to known target endpoints, and average visible errors and visibility in three cable segments. Open jaws also see their distance to the supported ends. The network outputs X and Y motion and a close command. Each end has a fixed assignment.</p>
           </section>
-          <section><h3>${t("Two feedback laws","两种反馈控制律")}</h3>
-            <p>${t("Both controllers track the 2D positions of 25 material points. The four inputs are the X and Y motions of grippers A and B. Jacobian feedback uses damped least squares with the current static sensitivity. MPC linearizes the nonlinear dynamics along a constant-input prediction, solves a bounded quadratic problem and applies the first move.","两种控制器跟踪 25 个材料点的二维位置，控制量是两个夹爪各自的 X、Y 位移。雅可比控制根据当前静态灵敏度用阻尼最小二乘法求解。MPC 沿保持输入的预测轨迹线性化动力学，求解有约束的二次问题，每轮只执行第一步。")}</p>
-            <p>${t("Editing the grippers starts a new comparison. Tuning recomputes both runs at the cursor. The dotted forecast shows the end of the current MPC plan. The step limit and finite run time may leave a tracking error.","移动夹爪后从相同初态重新对比。调参会重算两组仿真并保留当前时刻。点线显示本轮 MPC 规划的末端形状。单步位移和仿真时长有限，结束时仍可能存在跟踪误差。")}</p>
+          <section><h3>What the mask hides</h3>
+            <p>The camera loses every cable landmark in the shaded band. Policy can still compare gripper positions with the known goal endpoints. Use the encoder option to give Jacobian and MPC endpoint feedback even when the camera loses sight of a grasp.</p>
           </section>
         </div>
-        <p class="dl-sources">${t("Further reading","延伸阅读")} ·
-          <a href="https://ddg.math.uni-goettingen.de/pub/Discrete_Elastic_Rods.pdf" target="_blank" rel="noopener noreferrer">${t("Discrete elastic rods","离散弹性杆")}</a>
-          · <a href="https://osqp.org/docs/release-0.6.3/examples/mpc.html" target="_blank" rel="noopener noreferrer">${t("An example of constrained MPC","约束 MPC 示例")}</a></p>
+        <section class="dl-results">
+          <h3>Held-out simulations</h3>
+          <p>Each cell counts how many of 150 new targets ended within 2 mm RMS across all 25 cable points. Each run lasted 3.2 s with pre-grasps or 4.8 s with pickup.</p>
+          <table>
+            <thead><tr><th scope="col">Scenario</th><th scope="col">Jacobian</th><th scope="col">MPC</th><th scope="col">Policy</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Full view</th><td>150</td><td>150</td><td>150</td></tr>
+              <tr><th scope="row">Occlusion</th><td>92</td><td>96</td><td>150</td></tr>
+              <tr><th scope="row">Occlusion with encoders for all</th><td>150</td><td>150</td><td>150</td></tr>
+              <tr><th scope="row">No pre-grasp</th><td>—</td><td>—</td><td>150</td></tr>
+            </tbody>
+          </table>
+          <p>Both shape controllers reached every target once they could use the held endpoints. A dash means that the controller requires an existing grasp. Policy captured both supported ends in all 150 pickup runs. These tests used one simulated rod, known targets and ideal gripper positions.</p>
+        </section>
+        <p class="dl-sources"><a href="training/evaluation.json" target="_blank" rel="noopener">Simulation results</a> · <a href="downloads/policy-examples.npz" download>Training and validation data (NPZ)</a> · <a href="https://github.com/ning-han99/dom-survey/tree/main/training" target="_blank" rel="noopener">Training code</a></p>
+      </details>
+      <details class="dl-theory">
+        <summary>How the simulation works</summary>
+        <div>
+          <section><h3>Two moving grippers</h3>
+            <p>Each gripper is assigned one end of the same 500 mm cable. The ends can rotate freely. Drag to move a gripper within the shaded region. The horizontal gap stays at least 100 mm so the jaws keep their order. The travel limits keep their separation below the rest length.</p>
+            <p>The target is the static equilibrium at the chosen coordinates under the current material and gravity settings. The solver starts from a downward arc. The chart uses the same scale on both axes.</p>
+          </section>
+          <section><h3>Planar rod model</h3>
+            <p>The rod is discretized into axial elements with a bending energy at each internal node. Each element has rest length ℓ and deformed length r. The angle between adjacent elements is Δθ. The rod model omits self-contact, slip and twisting.</p>
+            <p class="dl-eq">U = ∑ EA(r − ℓ)² / (2ℓ) + ∑ EI Δθ² / (2ℓ)</p>
+            <p>Each control interval contains two 20 ms backward Euler steps with lumped mass and mass-proportional damping. Pluck applies a brief horizontal velocity change to the interior nodes.</p>
+          </section>
+          <section><h3>Feedback and scoring</h3>
+            <p>Jacobian uses damped least squares with the current static sensitivity. MPC linearizes a nonlinear rollout, solves a bounded quadratic problem and applies the first move. Its dotted curve shows the predicted terminal shape.</p>
+            <p>Under occlusion, both omit masked rows by default. Enabling encoders adds the two known endpoint positions to their shape errors. MPC propagates a model from the known start and corrects predictions using visible output residuals. The RMS score uses all 25 landmarks, including hidden ones.</p>
+            <p>Before pickup, supports hold the cable. A jaw latches when it commands closure within 2.5 mm and can reach the tip in one step. The supports release after both contacts. The Jacobian and MPC implementations assume those contacts already exist.</p>
+          </section>
+        </div>
+        <p class="dl-sources">Further reading ·
+          <a href="https://ddg.math.uni-goettingen.de/pub/Discrete_Elastic_Rods.pdf" target="_blank" rel="noopener noreferrer">Discrete elastic rods</a>
+          · <a href="https://osqp.org/docs/release-0.6.3/examples/mpc.html" target="_blank" rel="noopener noreferrer">An example of constrained MPC</a></p>
       </details>`;
     handles=Array.from(host.querySelectorAll(".dl-gripper"));
   }
 
   const materialKeys=["modulus","diameter","density","drag"];
-  const showForecast=()=>!editing && method==="mpc" && el("prediction").checked;
+  const showForecast=()=>!editing && !pickup() && method==="mpc" && el("prediction").checked;
   const niceInterval=x=>{
     const base=10**Math.floor(Math.log10(Math.max(x,1e-6)));
     return base*[1,1.5,2,2.5,3,4,5,6,8,10].find(v=>v*base>=x);
@@ -215,38 +281,28 @@
     }
   }
   function simulate() {
+    clearTimeout(maskTimer);
     renderJob=0;
-    model=beam(config);
-    target=model.equilibrium(pose);
-    const goal=model.observe(target);
-    const start=model.initial();
+    const result=T.run({scenario,pose,config,mask,open,perturb,encoders:el("encoders").checked});
+    ({model,target,history}=result);
     Object.assign(extent,{x:X+.042,depth:.14,height:YMAX});
-    includeCurve(start.q);
     includeCurve(target.q);
-    history={jacobian:[],mpc:[]};
-    let peak=0;
-    for(const key of entries) {
-      if(!changed() && perturb<0) {
-        history[key]=Array(count+1).fill({state:start,rms:0,forecast:goal});
-        continue;
-      }
-      let state=start;
-      for(let i=0;i<=count;++i) {
-        if(i===perturb) state=model.pluck(state);
-        const plan=key==="mpc" ? model.mpc(state,goal,config) : null;
-        const rms=1000*model.rms(state,goal);
-        includeCurve(state.q);
-        if(plan) includeCurve(plan.forecast);
-        history[key].push({state,rms,forecast:plan?.forecast});
-        peak=Math.max(peak,rms);
-        if(i<count) state=model.advance(state,plan ? plan.du : model.jacobian(state,goal,config));
-      }
+    if(pickup()) includeCurve(open);
+    for(const key of entries) for(const row of history[key]) {
+      includeCurve(row.state.q);
+      if(row.forecast) includeCurve(row.forecast);
     }
-    chartMax=4*niceInterval(Math.max(peak,1)/4);
+    chartMax=4*niceInterval(Math.max(result.peak,1)/4);
     syncTarget();
     render();
   }
   function syncTarget() {
+    const custom=T.fixed.some(k=>config[k]!==defaults[k]);
+    el("policy-description").textContent=pickup()
+      ?"The network moves each jaw and decides when to close. Shaping begins with two secure grasps."
+      :occluded()?"Policy uses visible cable errors, the mask and gripper positions relative to the known target ends."
+      :custom?"These FEM settings differ from the training rod. This run tests transfer to a new model."
+      :"A neural policy learned gripper motion from full-view and masked demonstrations.";
     el("rigidity").textContent=`EI = ${model.EI.toPrecision(3)} N·m²   ·   μ = ${(1000*model.mu).toFixed(1)} g/m`;
     pose.forEach((v,j)=>{
       const input=el("pos-"+j), [lo,hi]=bounds(pose,j);
@@ -264,6 +320,9 @@
   const path=(n,x,y)=>Array.from({length:n+1},(_,i)=>`${i?"L":"M"}${fmt(x(i/n,i))},${fmt(y(i/n,i))}`).join("");
   const circle=(x,y,r,fill,stroke,width=1.5)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`;
 
+  function displayedHands(item) {
+    return editing && changed() ? pose : item.hands;
+  }
   function drawBeam() {
     const box=el("viewport"), svg=el("scene"), width=box.clientWidth, height=box.clientHeight;
     if(!width || !height) return;
@@ -313,7 +372,7 @@
       parts.push(line(a,top-10,a,bottom,"guide"),line(left,b,right,b,"guide"));
     }
     const color=colors[method];
-    if(changed() && !editing) {
+    if(changed() && !editing && !occluded() && item.held.every(Boolean)) {
       const measurements=model.observe(state), goal=model.observe(target);
       for(let i=0;i<measurements.length;i+=6)
         parts.push(line(x(measurements[i]),y(measurements[i+1]),x(goal[i]),y(goal[i+1]),"residual"));
@@ -324,28 +383,49 @@
       if(nodes) for(let j=2;j<q.length-2;j+=2)
         parts.push(circle(x(q[j]),y(q[j+1]),narrow?2.1:3,"white",stroke,narrow?1.2:1.6));
     };
-    if(editing && changed()) {
-      drawRod(state.q,color,narrow?2:2.8,"6 5");
-      drawRod(target.q,colors.goal,narrow?3.6:4.6,"",true);
-    } else {
-      drawRod(state.q,color,narrow?3.6:4.6,"",true);
-      if(changed()) drawRod(target.q,colors.goal,2.25,"6 5");
+    const preview=editing && changed();
+    if(preview) drawRod(state.q,color,narrow?2:2.8,"6 5");
+    else drawRod(state.q,color,narrow?3.6:4.6,"",true);
+    if(occluded()) {
+      const l=clamp(x(mask.center-mask.width/2),left,right);
+      const r=clamp(x(mask.center+mask.width/2),left,right);
+      const box=`x="${l}" y="${top-12}" width="${r-l}" height="${bottom-top+12}"`;
+      parts.push(`<defs><pattern id="dl-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><rect width="9" height="9" fill="#e6edef"/><path d="M0 0V9" stroke="#cbdbdf" stroke-width="2"/></pattern></defs>
+        <rect id="dl-mask" ${box} fill="url(#dl-hatch)" stroke="#99b0b6" stroke-width="1.1"/>`);
+      if(r-l>76) parts.push(label((l+r)/2,bottom-11,"Masked"));
     }
+    if(pickup() && !item.held.every(Boolean)) {
+      for(let i=0;i<2;i++) {
+        const a=x(HOME[2*i]),b=y(HOME[2*i+1]);
+        parts.push(`<path d="M${a-10} ${b+13}h20l-10 -13z" fill="#d0dddd" stroke="#809b9c"/>`);
+        parts.push(circle(a,b,5.5,"white",color,2.5));
+        if(!item.held[i]) {
+          const u=x(item.hands[2*i]),v=y(item.hands[2*i+1]);
+          parts.push(line(u,v,a,b,"approach"));
+          if(preview) parts.push(circle(u,v,5,"#fff","#6e8191",1.8));
+        }
+      }
+    }
+    if(preview) drawRod(target.q,colors.goal,narrow?3.6:4.6,"",true);
+    else if(changed()) drawRod(target.q,colors.goal,2.25,"6 5");
     if(showForecast()) drawRod(item.forecast,"#8465ab",2.5,"1 5");
     svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
     svg.innerHTML=parts.join("");
-    const displayed=editing?target:state;
+    const displayed=preview?target:state, u=displayedHands(item);
     handles.forEach((btn,i)=>{
-      const xPos=displayed.u[2*i], yPos=displayed.u[2*i+1];
+      const xPos=u[2*i], yPos=u[2*i+1];
+      btn.classList.toggle("dl-open",!preview && !item.held[i]);
       btn.style.left=x(xPos)+"px"; btn.style.top=y(yPos)+"px";
       btn.style.color=editing && changed()?colors.goal:color;
-      btn.title=`${i?"B":"A"}  (${Math.round(xPos*1000)}, ${Math.round(yPos*1000)}) mm · ${t("Drag or use arrow keys","拖动或按方向键移动")}`;
+      btn.title=`${i?"B":"A"}  (${Math.round(xPos*1000)}, ${Math.round(yPos*1000)}) mm · Drag or use arrow keys`;
       btn.dataset.xy=`(${Math.round(xPos*1000)}, ${Math.round(yPos*1000)})`;
     });
-    el("separation").textContent=(1000*Math.hypot(displayed.u[2]-displayed.u[0],displayed.u[3]-displayed.u[1])).toFixed(1)+" mm";
+    el("separation").textContent=(1000*Math.hypot(u[2]-u[0],u[3]-u[1])).toFixed(1)+" mm";
     el("length").textContent=fmt(1000*arcLength(displayed))+" mm";
     el("lowest").textContent=(1000*Math.min(...displayed.q.filter((_,i)=>i%2))).toFixed(1)+" mm";
-    el("nodes").textContent=model.N+1;
+    el("nodes-title").textContent=pickup()?"Ends held":"FEM nodes";
+    el("nodes").textContent=pickup()?item.held.filter(Boolean).length+" / 2":model.N+1;
+    if(occluded()) el("visible").textContent=`${item.visible} / 25 visible`;
   }
 
   function drawChart() {
@@ -362,14 +442,24 @@
     for(let j=0;j<=ticks;++j) {
       parts.push(label(x(j/ticks),bottom+18,j===0?"0":(j*total/ticks).toFixed(1)+(j===ticks?" s":"")));
     }
+    if(pickup() && !activeDrag?.moved) {
+      const step=history.policy.findIndex(row=>row.held.every(Boolean));
+      if(step>0) {
+        const pos=x(step/count);
+        parts.push(line(pos,top,pos,bottom,"latch"));
+        if(pos+62<right) parts.push(label(pos+5,top+11,"Grasped","start"));
+      }
+    }
     if(perturb>=0) parts.push(line(x(perturb/count),top,x(perturb/count),bottom,"impulse"));
     parts.push(line(x(frame/count),top-1,x(frame/count),bottom+2,"cursor"));
     if(!activeDrag?.moved) for(const k of entries) {
       const data=history[k];
+      if(data[0].blocked) continue;
       const d=path(count,x,(_,i)=>y(data[i].rms));
-      parts.push(`<path d="${d}" fill="none" stroke="${colors[k]}" stroke-width="${k===method?2.9:2.2}" stroke-linejoin="round" ${k==="mpc"?'stroke-dasharray="6 3"':""}/>`);
+      parts.push(`<path d="${d}" fill="none" stroke="${colors[k]}" stroke-width="${k===method?2.9:2.2}" stroke-linejoin="round" ${k==="mpc"?'stroke-dasharray="6 3"':k==="policy"?'stroke-dasharray="2 4" stroke-linecap="round"':""}/>`);
     }
     for(const k of entries) {
+      if(history[k][frame].blocked) continue;
       const r=k===method?4.3:3.2;
       parts.push(circle(x(frame/count),y(currentRms(k)),r,colors[k],"white"));
     }
@@ -383,37 +473,66 @@
 
   // During editing only the initial shape error is known. The complete
   // closed-loop traces are recomputed when the pointer is released.
-  const currentRms=k=>activeDrag?.rms ?? history[k][frame].rms;
+  const currentRms=k=>history[k][frame].blocked?null:activeDrag?.rms ?? history[k][frame].rms;
   function render() {
-    const ready=changed() || perturb>=0;
+    const item=history[method][frame],blocked=!!item.blocked;
+    const ready=!blocked && (pickup() || changed() || perturb>=0);
+    el("missing").hidden=!blocked;
+    if(blocked) el("reason").textContent=`${methods[method]} needs two grasps. This controller has no pickup action.`;
+    if(pickup()) {
+      const stage=item.held.filter(Boolean).length;
+      el("stages").querySelectorAll("span").forEach((node,i)=>{
+        node.classList.toggle("active",i===stage && !blocked);
+        node.classList.toggle("done",i<stage);
+      });
+    }
     const preview=editing && changed();
     host.classList.toggle("dl-preview",preview);
-    el("current").textContent=editing?t("Start","初始形状"):methods[method];
+    el("current").textContent=editing?"Start":methods[method];
     el("goal-key").hidden=!changed();
     el("forecast-key").hidden=!showForecast();
-    el("time").textContent=editing
-      ? (preview?t("Target preview","目标预览"):t("Drag A or B","拖动 A 或 B"))
-      : t(`Step ${frame}/${count}  ·  ${fmt(frame*DT)} s`,`第 ${frame}/${count} 步  ·  ${fmt(frame*DT)} s`);
+    el("time").textContent=blocked?"Grasp required":editing
+      ? (preview?"Target preview":pickup()?"Jaws open":"Drag A or B")
+      : `Step ${frame}/${count}  ·  ${fmt(frame*DT)} s`;
     drawBeam();
     drawChart();
     for(const k of entries) {
       const rms=currentRms(k);
-      el("rms-"+k).textContent=rms>0 && rms<.005?"<0.01":fmt(rms);
+      el("rms-"+k).textContent=rms===null?"—":rms>0 && rms<.005?"<0.01":fmt(rms);
     }
     el("run").disabled=!ready;
     el("step-once").disabled=!ready || frame===count;
     el("seek").disabled=!ready;
-    el("pluck").disabled=frame===count;
+    el("pluck").disabled=frame===count || !item.held.every(Boolean);
     const run=el("run"), mode=playing?"pause":frame===count?"replay":"play";
     if(mode!==run.dataset.mode) {
       run.dataset.mode=mode;
-      run.innerHTML=playing?icon("pause")+t("Pause","暂停"):mode==="replay"?icon("reset")+t("Replay","重播"):icon("play")+t("Run","运行");
+      run.innerHTML=playing?icon("pause")+"Pause":mode==="replay"?icon("reset")+"Replay":icon("play")+"Run";
     }
-    let note=t("Drag to seek. Select a legend entry to switch controllers.","拖动误差图选择时刻，点击图例切换控制器。");
-    if(!ready) note=t("Move either gripper to set the target and compare the two controllers.","拖动任一夹爪设定目标，即可对比两种控制器。");
-    if(activeDrag?.moved) note=t("Release to simulate both controllers.","松开后计算两种控制器的响应。");
-    if(perturb>=0) note=t(`Horizontal velocity impulse at ${fmt(perturb*DT)} s. Reset clears this disturbance.`,`在 ${fmt(perturb*DT)} s 施加横向速度扰动，重置可清除。`);
-    if(frame===count) note=t("Drag back along the chart to add a disturbance or replay from the start.","拖动误差图回到较早时刻，可加入扰动或从头重播。");
+    const description=el("feedback");
+    description.hidden=scenario==="full";
+    if(occluded()) {
+      description.textContent=el("encoders").checked
+        ?"All three methods now use both gripper positions. Interior points behind the mask remain hidden."
+        :method==="policy"
+        ?"The mask hides cable measurements. Policy also knows the gripper positions and target ends."
+        :method==="mpc"
+        ?"MPC predicts from prior moves and corrects only the visible points. The mask blocks camera measurements."
+        :"Jacobian fits the visible point errors. Moving the mask changes which rows enter the solve.";
+    } else if(pickup()) {
+      description.textContent=blocked?"The dash means no run is available. Only Policy can issue a close command here."
+        :preview?"The orange cable is your target. On Run, the jaws start at the small gray marks and approach the supported ends."
+        :item.held.every(Boolean)?"Both ends are secure. The supports have released the cable for shaping."
+        :item.held.some(Boolean)?"One end is secure. The supports stay in place until the second jaw closes."
+        :"The cable rests on two supports. Drag to set the goal or press Run to watch Policy pick it up.";
+    }
+    let note="Drag to seek. Select a legend entry to switch controllers.";
+    if(occluded()) note="RMS uses all 25 points, including those behind the mask.";
+    if(pickup()) note="The shape error stays constant until both ends are held.";
+    if(!ready && !blocked) note="Move a gripper to set a goal and compare the three controllers.";
+    if(activeDrag?.moved) note="Release to recompute the simulation.";
+    if(perturb>=0) note=`Horizontal impulse at ${fmt(perturb*DT)} s. Restart clears it.`;
+    if(frame===count) note="Drag back along the chart to add a disturbance or replay from the start.";
     el("note").textContent=note;
   }
 
@@ -422,18 +541,20 @@
     host.style.setProperty("--dl-live",colors[method]);
     host.querySelectorAll("[data-method]").forEach(btn=>btn.setAttribute("aria-pressed",btn.dataset.method===method));
     for(const k of entries) el(k).hidden=k!==method;
-    el("prediction-label").hidden=method!=="mpc";
+    el("prediction-label").hidden=method!=="mpc" || pickup();
   }
   function syncParameter(key) {
     const range=el(key), [,min,max,,,digits]=parameters[key];
-    range.value=config[key];
-    range.style.setProperty("--fill",100*(config[key]-min)/(max-min)+"%");
-    el("val-"+key).value=config[key].toFixed(digits);
+    const value=scenario!=="full" && T.fixed.includes(key)?defaults[key]:config[key];
+    range.value=value;
+    range.style.setProperty("--fill",100*(value-min)/(max-min)+"%");
+    el("val-"+key).value=value.toFixed(digits);
   }
   function syncInputs() {
     Object.keys(parameters).forEach(syncParameter);
-    el("elements").value=config.elements;
-    el("gravity").checked=config.gravity;
+    const p=T.settings(scenario,config);
+    el("elements").value=p.elements;
+    el("gravity").checked=p.gravity;
     syncMethod();
   }
   function pause() {
@@ -471,32 +592,63 @@
     render();
   }
 
-  function changeLanguage() {
-    // The survey, the computed trajectories and the current frame stay in place.
-    const speed=el("speed").value, preset=el("preset").value;
-    const prediction=el("prediction").checked;
-    const details=Array.from(host.querySelectorAll("details"),item=>item.open);
-    zh=!zh;
-    const url=new URL(location.href);
-    if(zh) url.searchParams.set("lang","zh");
-    else url.searchParams.delete("lang");
-    url.hash="theory";
-    window.history.replaceState(window.history.state,"",url);
-    mountControls();
-    el("speed").value=speed;
-    el("preset").value=preset;
-    el("prediction").checked=prediction;
-    host.querySelectorAll("details").forEach((item,i)=>{ item.open=details[i]; });
-    syncMethod();
-    syncTarget();
-    render();
-    el("language").focus({preventScroll:true});
+  function syncMask() {
+    for(const key of ["center","width"]) {
+      el(key).value=Math.round(mask[key]*1000);
+      el(key+"-mm").value=el(key).value+" mm";
+    }
+  }
+  function syncScenario() {
+    count=T.frames(scenario);
+    total=count*DT;
+    el("seek").max=count;
+    host.querySelectorAll("[data-scenario]").forEach(btn=>btn.setAttribute("aria-pressed",btn.dataset.scenario===scenario));
+    el("occlusion").hidden=!occluded();
+    el("encoder-option").hidden=!occluded();
+    el("pickup").hidden=!pickup();
+    el("material").hidden=scenario!=="full";
+    el("locked").hidden=scenario==="full";
+    el("material").querySelectorAll("input,select").forEach(e=>e.disabled=scenario!=="full");
+    syncMask();
+    syncInputs();
   }
 
   function mountControls() {
     resize.disconnect();
     buildView();
-    el("language").addEventListener("click",changeLanguage);
+    host.querySelectorAll("[data-scenario]").forEach(btn=>btn.addEventListener("click",()=>{
+      if(btn.dataset.scenario===scenario) return;
+      pause();frame=0;perturb=-1;
+      scenario=btn.dataset.scenario;
+      editing=!pickup();
+      method=scenario==="full"?"jacobian":"policy";
+      syncScenario();
+      if(renderJob) cancelAnimationFrame(renderJob);
+      simulate();
+    }));
+    for(const key of ["center","width"]) {
+      el(key).addEventListener("input",()=>{
+        mask[key]=Number(el(key).value)/1000;
+        syncMask();
+        // Preview the strip immediately while dragging. Run the nonlinear
+        // controllers after the slider settles, without blocking each input.
+        drawBeam();
+        const obs=model.observe(history[method][frame].state);
+        el("visible").textContent=P.measure(obs,mask).count+" / 25 visible";
+        clearTimeout(maskTimer);
+        maskTimer=setTimeout(schedule,80);
+      });
+    }
+    el("encoders").addEventListener("change",schedule);
+    el("open-start").addEventListener("click",()=>{
+      const startX=()=>.075+Math.random()*.15, startY=()=>.065+Math.random()*.055;
+      open=Float64Array.of(-startX(),startY(),startX(),startY());
+      reset();editing=false;
+    });
+    el("switch-policy").addEventListener("click",()=>{
+      method="policy";
+      syncMethod(); render();
+    });
     el("run").addEventListener("click",()=>{
       editing=false;
       if(playing) pause();
@@ -521,13 +673,20 @@
     });
     el("defaults").addEventListener("click",()=>{
       Object.assign(config,defaults);
-      method="jacobian"; pose=Float64Array.from(HOME);
+      method=scenario==="full"?"jacobian":"policy";
+      pose=Float64Array.from(HOME); open=Float64Array.from(P.openStart);
+      Object.assign(mask,P.defaultMask);
+      el("encoders").checked=false;
+      syncMask();
       el("speed").value=".25"; el("preset").value="standard";
       el("prediction").checked=true;
       syncInputs(); reset();
     });
     host.querySelectorAll("[data-method]").forEach(btn=>btn.addEventListener("click",()=>{
       method=btn.dataset.method;
+      if(pickup() && method!=="policy") {
+        pause(); frame=0; editing=false;
+      }
       syncMethod(); render();
     }));
     el("prediction").addEventListener("change",()=>{syncMethod(); render();});
@@ -582,7 +741,7 @@
       btn.addEventListener("pointerdown",e=>{
         if(e.button!==0 || activeDrag) return;
         pause();
-        const u=editing ? pose : history[method][frame].state.u;
+        const u=displayedHands(history[method][frame]);
         activeDrag={id:e.pointerId,side,x:e.clientX,y:e.clientY,x0:u[j],y0:u[j+1],scale,
           pinX:parseFloat(btn.style.left),pinY:parseFloat(btn.style.top)};
         btn.setPointerCapture(e.pointerId);
@@ -610,7 +769,7 @@
       });
     });
 
-    syncInputs();
+    syncScenario();
     resize.observe(el("viewport"));
     resize.observe(el("history"));
   }

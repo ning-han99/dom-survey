@@ -238,13 +238,18 @@
       for(let i=0;i<4;++i) out[boundary[i]]=channel===i?amount:0;
     }
 
-    function jacobian(state,goal,tuning=p) {
-      const error=observe(state).map((y,i)=>goal[i]-y);
+    function jacobian(state,goal,tuning=p,view=null) {
+      // The static sensitivity only needs proprioception. Hidden landmarks
+      // provide neither an error nor a row in the least-squares system.
+      const error=(view?.points ?? observe(state)).map((y,i)=>goal[i]-y);
       equilibrium(state.u);
       const J=boundary.map((_,j)=>{
         const q=vec(size);
         sensitivity(j,1,q);
-        return observe({q});
+        const row=observe({q});
+        if(view) for(let i=0;i<samples;++i)
+          if(!view.visible[i]) row[2*i]=row[2*i+1]=0;
+        return row;
       });
       const normal=J.map((a,i)=>J.map((b,j)=>dot(a,b)/samples+(i===j?tuning.damping**2:0)));
       const raw=leastSquares(normal,J.map(a=>tuning.gain*dot(a,error)/samples));
@@ -252,7 +257,10 @@
     }
     // A constrained Gauss-Newton step on the dynamic rollout. Differentiate
     // the implicit equations, then integrate the proposed plan for display.
-    function mpc(state,goal,tuning=p) {
+    function mpc(state,goal,tuning=p,view=null) {
+      // In partial view, state is a model copy propagated from known inputs.
+      // Correct its predictions by the currently visible output residuals.
+      const offset=view ? observe(state).map((v,i)=>view.points[i]-v) : null;
       const {horizon:Horizon,effort,terminal,step}=tuning;
       const m=Horizon*4, Q=mat(m,m), gradient=vec(m), row=vec(m);
       const dq=mat(m,size), dv=mat(m,size), change=vec(size);
@@ -272,7 +280,8 @@
         const weight=(k===Horizon-1?terminal:1)/samples;
         for(let i=0;i<2*samples;++i) {
           const t=(i>>1)/(samples-1), axis=i%2;
-          const error=weight*(interpolate(base.q,t,axis)-goal[i]);
+          if(view && !view.visible[i>>1]) continue;
+          const error=weight*(interpolate(base.q,t,axis)+(offset?.[i] ?? 0)-goal[i]);
           for(let a=0;a<n;++a) {
             const r=interpolate(dq[a],t,axis);
             row[a]=r;
@@ -326,5 +335,5 @@
     }
     return b;
   }
-  return {beam,defaults,SPAN,DT,HOME,X,YMIN,YMAX,MIN_GAP,bounds,setGrip,arcLength,clamp};
+  return {beam,defaults,SPAN,DT,HOME,X,YMIN,YMAX,MIN_GAP,bounds,setGrip,limitStep,arcLength,clamp};
 });

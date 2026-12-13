@@ -1,5 +1,11 @@
 (() => {
   "use strict";
+  // Accept old language links and discard the retired parameter once.
+  const address=new URL(location.href);
+  if(address.searchParams.has("lang")) {
+    address.searchParams.delete("lang");
+    history.replaceState(history.state,"",address.href);
+  }
   const data = window.REVIEW_DATA;
   const get = id => document.getElementById(id);
   const byKey = new Map(data.papers.map(p => [p.id, p]));
@@ -193,15 +199,67 @@
     }
     plateSelect.append(group);
   }
+  // Keep a small decoded working set. A compact PDF-rendered preview covers
+  // cache misses, including arbitrary jumps to tables far from this plate.
+  const cache=new Map(), frame=get("plate-frame"), plateImage=get("plate-image");
+  let request=0, warmTimer;
+  function warm(plate) {
+    if(!plate || cache.has(plate.path) || plateImage.getAttribute("src")===plate.path) return;
+    const img=new Image();
+    img.fetchPriority="low";
+    img.decoding="async";
+    img.src=plate.path;
+    cache.set(plate.path,img);
+    if(cache.size>8) cache.delete(cache.keys().next().value);
+    img.decode().catch(()=>cache.delete(plate.path));
+  }
+  function preview() {
+    const small=window.PLATE_PREVIEWS?.[frame.dataset.plate];
+    frame.style.backgroundImage=small ? `url("data:image/webp;base64,${small}")` : "";
+  }
+  window.addEventListener("platepreviews",()=>{
+    if(frame.getAttribute("aria-busy")==="true") preview();
+  });
+  function display(plate,i) {
+    const img=plateImage;
+    if(frame.dataset.plate===plate.id && !frame.classList.contains("failed")) return;
+    const ticket=++request;
+    clearTimeout(warmTimer);
+    frame.dataset.plate=plate.id;
+    frame.style.aspectRatio=plate.width+"/"+plate.height;
+    frame.style.maxWidth=plate.width+"px";
+    frame.setAttribute("aria-busy","true");
+    frame.classList.remove("failed");
+    img.width=plate.width;
+    img.height=plate.height;
+    img.alt=plate.label+". "+plate.title;
+    img.src=plate.path;
+    const ready=()=>{
+      if(ticket!==request) return;
+      frame.setAttribute("aria-busy","false");
+      frame.style.backgroundImage="";
+      if(!navigator.connection?.saveData) {
+        warmTimer=setTimeout(()=>{warm(plates[i+1]);warm(plates[i-1]);},90);
+      }
+    };
+    if(img.complete && img.naturalWidth) ready();
+    else {
+      preview();
+      img.decode().then(ready,()=>{
+        if(ticket!==request) return;
+        if(img.naturalWidth) return ready();
+        frame.classList.add("failed");
+        frame.setAttribute("aria-busy","false");
+      });
+    }
+  }
+
   function showPlate(id, scroll = false) {
     const i = plates.findIndex(p => p.id === id);
     if (i < 0) return;
     const plate = plates[i], img = get("plate-image"), credit = get("plate-credit");
     plateSelect.value = id;
-    img.width = plate.width;
-    img.height = plate.height;
-    img.alt = plate.label + ". " + plate.title;
-    img.src = plate.path;
+    display(plate,i);
     get("plate-zoom").href = get("plate-full").href = plate.path;
     get("plate-pdf").href = "downloads/survey.pdf#page=" + plate.page;
     get("plate-pdf").textContent = "PDF · p. " + plate.page + " ↗";
@@ -225,19 +283,26 @@
     }
     if (scroll) get("figures").scrollIntoView({block:"start"});
   }
-  function choosePlate(id) {
-    history.replaceState(null, "", "#" + id);
-    showPlate(id);
-  }
-  // A reader may scroll away from a plate while its hash is still active.
-  document.addEventListener("click", event => {
-    const target = event.target.closest(".plate-links a, .dl-bridge a[href^='#table-']");
-    if (target && target.hash === location.hash) showPlate(target.hash.slice(1), true);
+  // In-place viewing never navigates. Keep existing incoming deep links and
+  // allow modified clicks to open a particular plate in a separate tab.
+  const plateLink=".plate-links a, .dl-bridge a[href^='#table-']";
+  document.addEventListener("click",event=>{
+    const a=event.target.closest(plateLink);
+    if(!a || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    showPlate(a.hash.slice(1),!a.closest(".plate-links"));
   });
-  plateSelect.addEventListener("change", () => choosePlate(plateSelect.value));
-  get("plate-prev").addEventListener("click", () => choosePlate(plates[plateSelect.selectedIndex-1].id));
-  get("plate-next").addEventListener("click", () => choosePlate(plates[plateSelect.selectedIndex+1].id));
-  showPlate("figure-2");
+  for(const type of ["pointerover","focusin"]) {
+    document.addEventListener(type,e=>{
+      const a=e.target.closest(plateLink);
+      if(a) warm(plates.find(p=>p.id===a.hash.slice(1)));
+    });
+  }
+  plateSelect.addEventListener("change",()=>showPlate(plateSelect.value));
+  get("plate-prev").addEventListener("click",()=>showPlate(plates[plateSelect.selectedIndex-1].id));
+  get("plate-next").addEventListener("click",()=>showPlate(plates[plateSelect.selectedIndex+1].id));
+  const deepLink=plates.find(p=>"#"+p.id===location.hash);
+  showPlate(deepLink?.id ?? "figure-2");
 
   const fields = {q:"query", c:"class-filter", year:"year-filter", set:"set-filter", object:"object-filter"};
   function libraryLink(filters) {
