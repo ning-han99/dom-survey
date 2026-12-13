@@ -255,6 +255,7 @@ details>summary{cursor:pointer;font-weight:600}
 .paper-grid tbody tr:hover{background:#e6f1f6}
 .paper-grid .ref-link{margin:0;line-height:1.4}
 .paper-grid i{font-family:Georgia,serif;font-size:1.05em}
+#table-2 .paper-grid i{white-space:nowrap}
 .paper-grid.wide :is(th,td){padding:.75rem .68rem;font-size:.93rem}
 .paper-grid.numeric td,.paper-grid.numeric thead th:not(:first-child){text-align:right;width:24%}
 .paper-grid.numeric tbody tr:last-child{background:#e7f3ea;color:var(--green)}
